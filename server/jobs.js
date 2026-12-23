@@ -23,5 +23,7 @@ export class Jobs {
   }
   step(onDone) { for (const j of Object.values(this.all)) if (j.on) { this.measure(j); if (j.got >= j.need) { j.on = false; j.over = true; this.done++; this.reward(); onDone(j); } } }
   reward() { const w = this.w, d = w.T.depot; for (let i = 0; i < 12; i++) { const o = w.addProp('bag', d.x - 8 + (i % 4) * 0.75, d.z + 13 + (this.done % 3), 0, 0.3 + (i / 4 | 0) * 0.28); w.events.push({ e: 'body', body: w.describe(o) }); } }
+  save() { return Object.values(this.all).map(j => ({ id: j.id, on: j.on, over: !!j.over, ...(j.h0 ? { h: [...j.h0.values()].map(v => Math.round(v * 1000) / 1000) } : null) })); }
+  load(list) { for (const s of Array.isArray(list) ? list.slice(0, 20) : []) { const j = Object.hasOwn(this.all, s?.id) && this.all[s.id]; if (!j) continue; j.over = !!s.over; j.on = !!s.on && !j.over; if (j.over) this.done++; if (j.on && (j.kind === 'fill' || j.kind === 'dig')) { j.h0 = new Map(); let n = 0; this.cells(j, i => { const v = +s.h?.[n++]; j.h0.set(i, Number.isFinite(v) ? v : this.w.T.h[i]); }); } if (j.on) this.measure(j); } }
   list() { return Object.values(this.all).filter(j => j.on).map(j => [j.id, Math.round(j.got * 10) / 10]); }
 }

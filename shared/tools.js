@@ -1,4 +1,5 @@
-// Things a crew member can hold, in belt order. The charge stays last: the belt leaves it out when blasting is off.
+import { WEAPONS } from './weapons.js';
+// Things a crew member can hold, in belt order. The belt leaves the charge out when blasting is off, and everything after it unless there are zombies.
 // swing = seconds per swing (the hit lands halfway); hold = runs for as long as the button is down.
 export const TOOLS = [
   { id: 'hands', name: 'Hands', use: 'Pick up, place, throw' },
@@ -18,6 +19,8 @@ export const TOOLS = [
   { id: 'nails', name: 'Hammer and nails', use: 'Nail wood together, drive posts in', swing: 0.5 },
   { id: 'cement', name: 'Cement', use: 'Join anything that touches', hold: 1 },
   { id: 'charge', name: 'Blasting charge', use: 'Set a charge, then run' },
+  ...WEAPONS,
 ];
 export const T_ = Object.fromEntries(TOOLS.map((t, i) => [t.id, i]));
+export const ARMS = T_.pistol; // everything from here on is a weapon
 export const EMOTES = ['', 'Wave', 'Dance', 'Cheer', 'Point', 'Sit', 'Facepalm', 'Flex'];

@@ -22,6 +22,6 @@ test('rooms: codes, public list, eight places, host rules, chat, rejoining', asy
     crew[1].send({ t: 'rtc', to: a.hello.id, d: { x: 1 } }); await wait(100); assert.equal(a.all.find(m => m.t === 'rtc').from, crew[1].hello.id); a.send({ t: 'start' }); await wait(200); assert.equal(crew[3].room.phase, 'play');
     a.send({ t: 'kick', id: crew[6].hello.id }); await wait(200); assert.match(crew[6].no, /removed/); const again = client('P7', `&room=${code}`); await wait(200); assert.match(again.no, /removed/); const late = client('Late', `&room=${code}`); await wait(800); assert.equal(late.hello.phase, 'play');
     late.ws.close(); a.send({ t: 'opt', o: { late: false } }); await wait(200); const shut = client('Shut', `&room=${code}`); await wait(200); assert.match(shut.no, /not letting/); const back = client('Late', `&room=${code}`); await wait(800); assert.equal(back.hello?.back, true);
-    a.ws.close(); await wait(200); assert.equal(crew[0].room.host, crew[0].hello.id);
+    a.ws.close(); for (let i = 0; i < 40 && crew[0].room.host !== crew[0].hello.id; i++) await wait(50); assert.equal(crew[0].room.host, crew[0].hello.id);
   } finally { p.kill(); }
 });

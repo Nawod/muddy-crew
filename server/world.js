@@ -4,7 +4,7 @@ import { Terrain, riverX, riverBed, CHANNEL, rng, fbm } from './terrain.js';
 import { Water } from './water.js';
 import { MACHINES, HOE, LOAD, excavatorFK, loaderFK, BED, BLADE } from '../shared/machines.js';
 import { STRUCT } from '../shared/structures.js'; import { PROPS } from '../shared/props.js'; import { TOOLS, T_ } from '../shared/tools.js';
-import { ROCKS, rockNeed } from '../shared/nature.js'; import { Woods } from './woods.js'; import { Build } from './build.js';
+import { ROCKS, rockNeed } from '../shared/nature.js'; import { Woods } from './woods.js'; import { Build } from './build.js'; import { Arms } from './arms.js';
 
 await RAPIER.init();
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -33,7 +33,7 @@ export class World {
     this.P = new RAPIER.World({ x: 0, y: -G, z: 0 }); this.P.timestep = DT; this.P.numSolverIterations = 6;
     this.ground = this.P.createRigidBody(RAPIER.RigidBodyDesc.fixed()); this.tileCol = new Array(NT * NT).fill(null);
     this.T.col.fill(1); this.syncColliders(1e9);
-    this.vehicles = []; this.bodies = []; this.trees = []; this.players = new Map(); this.cables = []; this.events = []; this.npcs = [];
+    this.vehicles = []; this.bodies = []; this.trees = []; this.players = new Map(); this.cables = []; this.events = []; this.npcs = []; this.zombies = []; this.shots = []; this.fires = []; this.hunting = false;
     this.tileSet = new Set(this.tileCol.map(c => c.handle)); this.hullOf = new Set(); this.own = new Map(); this.q = new RAPIER.EventQueue(true); this.hits = 0; this.blasting = true; this.nextId = 1; this.time = 0; this.tick = 0; this.treeOf = new Map(); this.loaded = new Set(); this.links = new Set();
     this.populate(); this.T.net.fill(0); this.T.dug.fill(0);
   }
@@ -130,7 +130,7 @@ export class World {
     for (let i = 0; i < 26; i++) { const y = 1 - 2 * (i + 0.5) / 26, a = i * 2.39996, q = Math.sqrt(1 - y * y), k = r * (0.86 + R() * 0.24); pts.push(Math.cos(a) * q * k * sc[0], y * k * sc[1], Math.sin(a) * q * k * sc[2]); }
     const b = this.P.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(x, this.T.heightAt(x, z) + r * 0.6, z).setAngularDamping(0.8).setCcdEnabled(r < 0.5));
     this.P.createCollider(this.loud(RAPIER.ColliderDesc.convexHull(new Float32Array(pts)).setDensity(ROCKS[type].dens), 2600 * 3 * r ** 3 * 220).setFriction(0.9).setCollisionGroups(grp(SOLID, ALL)), b);
-    const o = { id: this.nextId++, kind: 'rock', type, r, b, pts: pts.map(v => +v.toFixed(3)), vol: b.mass() / ROCKS[type].dens }; return this.keep(o);
+    const o = { id: this.nextId++, kind: 'rock', type, r, b, seed, pts: pts.map(v => +v.toFixed(3)), vol: b.mass() / ROCKS[type].dens }; return this.keep(o);
   }
   describe(o) {
     const mk = o.marks?.length ? { mk: o.marks } : null; if (o.kind === 'prop') return { id: o.id, kind: 'prop', type: o.type, ...mk }; if (o.kind === 'rock') return { id: o.id, kind: 'rock', r: o.r, pts: o.pts, type: o.type, crack: +(o.crack || 0).toFixed(2), ...mk };
@@ -163,17 +163,17 @@ export class World {
     p.v0 = v; const water = () => { if (w <= 0.35) return [0, 0, 0]; const f = this.W.velAt(t.x, t.z), a = Math.min(1, w * 0.6) * 0.09 * m, sb = clamp((g + w - (t.y - 0.9)) / 1.8, 0, 1); return [(f.x - v.x) * a, (sb * 1.25 * G * DT - v.y * sb * 0.06) * m, (f.z - v.z) * a]; };
     if (t.y < g - 0.3) b.setTranslation({ x: t.x, y: g + 1, z: t.z }, true); p.saw = 0; p.swim = w > 1.1 && t.y < g + w + 0.4;
     if (p.down > 0) { const [x, y, z] = water(); b.applyImpulse({ x, y, z }, true); p.down -= DT; p.air = false; if (p.down <= 0) this.standUp(p); return; }
-    const hit = this.P.castRay(new RAPIER.Ray(t, { x: 0, y: -1, z: 0 }), 1.15, true, undefined, undefined, undefined, b), on = !!hit || t.y - g < 1.0;
+    const hit = this.P.castRay(new RAPIER.Ray(t, { x: 0, y: -1, z: 0 }), p.big ? 1.45 : 1.15, true, undefined, undefined, undefined, b), on = !!hit || t.y - g < (p.big ? 1.3 : 1.0);
     // stand on something that moves (a tipper bed, a log in the river) and you move with it
     const under = hit && hit.timeOfImpact < t.y - g - 0.05 ? hit.collider.parent() : null, gv = under?.isDynamic() ? under.velocityAtPoint(t) : { x: 0, y: 0, z: 0 };
     const wade = clamp(1 - w * 0.55, 0.3, 1) * (p.carry ? 1 - Math.min(0.5, p.carry.b.mass() / 200) : 1), soft = this.T.loose[this.T.idx(t.x, t.z)] > 0.12 || (this.T.wet > 0.6 && w < 0.35 && this.T.roadD[this.T.idx(t.x, t.z)] > 3) ? 0.8 : 1;
-    const sp = (i.run ? 6 : 3.6) * wade * (under ? 1 : soft), s = Math.sin(i.yaw), c = Math.cos(i.yaw), l = Math.max(1, Math.hypot(i.mx, i.mz));
+    const K = TOOLS[p.tool], sp = (p.z ? p.z.pace * (i.run ? 1.5 : 1) : (i.run && !K.slow && !(K.arm && (i.a[0] > 0 || i.a[1] > 0)) ? 6 : 3.6) * (K.slow || 1)) * wade * (under ? 1 : soft), s = Math.sin(i.yaw), c = Math.cos(i.yaw), l = Math.max(1, Math.hypot(i.mx, i.mz));
     let tx = (s * i.mz - c * i.mx) / l * sp, tz = (c * i.mz + s * i.mx) / l * sp; if (i.a[0] || i.a[1] || p.carry) p.yaw = i.yaw; else if (tx || tz) p.yaw = Math.atan2(tx, tz);
     const n = this.T.normalAt(t.x, t.z); if (on && !under && n.y < 0.62) { tx += n.x * 5; tz += n.z * 5; }
     const k = on ? 0.2 : 0.03, [wx, wy, wz] = water(); let iy = wy; if (i.jump && on && v.y - gv.y < 1) iy += m * (4.6 + gv.y - v.y);
     b.applyImpulse({ x: (tx + gv.x - v.x) * k * m + wx, y: iy, z: (tz + gv.z - v.z) * k * m + wz }, true); p.air = !on;
-    if (p.npc) return; if (p.carry) this.stepCarry(p, t, v); if (!(i.a[0] > 0)) p.sawDone = false; if (!i.a[0] && !i.a[1]) p.work = 0; if (!i.a[0]) p.sackT = p.cemT = 0; if (tx || tz || i.jump || i.a[0]) p.emote = 0;
-    p.sawing = null; if (p.carry) { if (!p.work && (i.a[0] > 0 || i.a[1] > 0)) { p.work = 1; if (i.a[1] > 0) this.drop(p, 6.5); else this.place(p); } } else if (p.tool === T_.shovel) this.shovel(p, t, i); else if (p.tool === T_.chainsaw) { if (i.a[0] > 0 && !p.sawDone) { p.saw = 1; this.sawing(p, t, 0.36); } } else if (p.tool === T_.rope || p.tool === T_.chain) { if (i.a[0] > 0 && !p.work) { p.work = 1; this.hook(p); } } else if (p.tool > 2 && i.a[0] > 0) this.toolwork(p, t, i); else if (p.tool === 0 && i.a[0] > 0 && !p.work) { p.work = 1; this.pickUp(p); }
+    if (p.npc) return; if (p.z) return this.biting(p, t, i); if (p.carry) this.stepCarry(p, t, v); if (!(i.a[0] > 0)) p.sawDone = false; if (!i.a[0] && !i.a[1]) p.work = 0; if (!i.a[0]) p.sackT = p.cemT = 0; if (tx || tz || i.jump || i.a[0]) p.emote = 0;
+    p.sawing = null; if (p.carry) { if (!p.work && (i.a[0] > 0 || i.a[1] > 0)) { p.work = 1; if (i.a[1] > 0) this.drop(p, 6.5); else this.place(p); } } else if (K.arm) this.armed(p, t, i); else if (p.tool === T_.shovel) this.shovel(p, t, i); else if (p.tool === T_.chainsaw) { if (i.a[0] > 0 && !p.sawDone) { p.saw = 1; this.sawing(p, t, 0.36); } } else if (p.tool === T_.rope || p.tool === T_.chain) { if (i.a[0] > 0 && !p.work) { p.work = 1; this.hook(p); } } else if (p.tool > 2 && i.a[0] > 0) this.toolwork(p, t, i); else if (p.tool === 0 && i.a[0] > 0 && !p.work) { p.work = 1; this.pickUp(p); }
   }
   shovel(p, t, i) { // left button: push the blade in, lean on it, lift. Right button throws where you look
     const T = this.T; if (!(i.a[0] > 0 || i.a[1] > 0)) return; const was = p.work;
@@ -196,11 +196,12 @@ export class World {
     o.b.setLinvel({ x: d.x * 14 + v.x, y: d.y * 14 + v.y, z: d.z * 14 + v.z }, true); o.b.setAngvel({ x: 0, y: 0, z: 0 }, true); if (o.kind !== 'rock') o.b.setRotation(mul(yawQ(y + (p.turn || 0)), this.tipQ(p)), true);
   }
   // Hit by a machine, a falling tree or a long drop: go limp, tumble, get up again.
-  knock(p, sec, push) { if (p.veh || p.ride || p.down > 0) return; this.drop(p); p.down = sec; p.emote = 0; p.stats.falls++; p.hook = null; p.c.setFriction(0.7); p.b.lockRotations(false, true); const y = p.yaw; p.b.setRotation(yawQ(y), true); p.b.setAngvel({ x: push.z * 0.9, y: (push.x - push.z) * 0.2, z: -push.x * 0.9 }, true); this.events.push({ e: 'ouch', id: p.id, npc: +!!p.npc }); }
-  standUp(p) { p.down = 0; const t = p.b.translation(); p.c.setFriction(0); p.b.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); p.b.lockRotations(true, true); p.b.setAngvel({ x: 0, y: 0, z: 0 }, true); p.b.setTranslation({ x: t.x, y: Math.max(t.y + 0.4, this.T.heightAt(t.x, t.z) + 0.95), z: t.z }, true); }
+  knock(p, sec, push) { if (p.veh || p.ride || p.down > 0) return; this.drop(p); p.down = sec; p.emote = 0; p.stats.falls++; p.hook = null; p.reT = 0; p.c.setFriction(0.7); p.b.lockRotations(false, true); const y = p.yaw; p.b.setRotation(yawQ(y), true); p.b.setAngvel({ x: push.z * 0.9, y: (push.x - push.z) * 0.2, z: -push.x * 0.9 }, true); if (!p.z) this.events.push({ e: 'ouch', id: p.id, npc: +!!p.npc }); }
+  standUp(p) { p.down = 0; const t = p.b.translation(); p.c.setFriction(0); p.b.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true); p.b.lockRotations(true, true); p.b.setAngvel({ x: 0, y: 0, z: 0 }, true); p.b.setTranslation({ x: t.x, y: Math.max(t.y + (p.big ? 0.8 : 0.4), this.T.heightAt(t.x, t.z) + (p.big ? 1.25 : 0.95)), z: t.z }, true); }
   checkKnocks() {
-    for (const p of [...this.players.values(), ...this.npcs]) { if (p.veh || p.ride || p.down > 0 || !p.v0) continue; const v = p.b.linvel(), d = sub(v, p.v0), h = len(d); if (h < 2.4) continue; const t = p.b.translation();
+    for (const p of [...this.players.values(), ...this.npcs, ...this.zombies]) { if (p.veh || p.ride || p.down > 0 || !p.v0) continue; const v = p.b.linvel(), d = sub(v, p.v0), h = len(d); if (h < 2.4) continue; const t = p.b.translation();
       const near = this.vehicles.some(o => Math.abs(o.spd || 0) > 1.6 && len(sub(o.b.translation(), t)) < 6.5) || this.bodies.some(o => o.b.mass() > 60 && !o.held && len(o.b.linvel()) > 2 && len(sub(o.kind === 'log' ? this.nearOnLog(o, t) : o.b.translation(), t)) < o.r + 1.3);
+      if (p.z && (near || len(v) - len(p.v0) > 3)) { let by = null, bd = 9; for (const o of this.vehicles) if (o.driver) { const l = len(sub(o.b.translation(), t)); if (l < bd) { bd = l; by = o.driver; } } this.wound(p, h * 34, { x: 0, y: 0, z: 0 }, by, 0); if (p.gone) continue; }
       if (near || h > 9) this.knock(p, 1.5 + Math.min(1.5, h * 0.12), near ? v : { x: v.x * 0.5, y: 0, z: v.z * 0.5 }); }
   }
   nearOnLog(o, p) { const c = o.b.translation(), a = rot(o.b.rotation(), { x: 0, y: 1, z: 0 }), d = sub(p, c), u = clamp(d.x * a.x + d.y * a.y + d.z * a.z, -o.L / 2, o.L / 2); return add(c, mulS(a, u)); }
@@ -215,7 +216,8 @@ export class World {
     for (const [h1, h2, F, all] of list) { const c1 = this.P.getCollider(h1), c2 = this.P.getCollider(h2); if (!c1 || !c2) continue; const tr = this.treeOf.get(h1) || this.treeOf.get(h2); if (tr) this.bump(tr, this.treeOf.has(h1) ? c2 : c1, all); const a = this.own.get(c1.parent()?.handle), b = this.own.get(c2.parent()?.handle), ground = this.tileSet.has(h1) || this.tileSet.has(h2);
       if (a?.fx?.size || b?.fx?.size) { if (!(a && b) && !ground) continue; if (a?.fx?.size && b && !b.held) this.hitFixed(a, b, F); if (b?.fx?.size && a && !a.held) this.hitFixed(b, a, F); }
       for (const o of [a, b]) if (o?.M?.brk && F > o.M.brk && !o.held && this.bodies.includes(o)) this.smash(o);
-      const o = a && b ? (a.M?.mass || a.b.mass()) < (b.M?.mass || b.b.mass()) ? a : b : a || b; if (!o || o.held || (o.knockT || 0) > this.time || !(a?.M?.wheels ? 1 : this.own.has(o.b.handle))) continue; o.knockT = this.time + 0.3; const v = o.b.linvel(), t = o.b.translation(), m = o.b.mass(), s = clamp(F / (m * 1400), 0.08, 1), veh = !!(a?.M?.wheels || b?.M?.wheels);
+      if ([a, b].some(o => o && this.own.get(o.b.handle) !== o)) continue; // just came apart: there is nothing left to ask
+      const o = a && b ? (a.M?.mass || a.b.mass()) < (b.M?.mass || b.b.mass()) ? a : b : a || b; if (!o || o.held || (o.knockT || 0) > this.time) continue; o.knockT = this.time + 0.3; const v = o.b.linvel(), t = o.b.translation(), m = o.b.mass(), s = clamp(F / (m * 1400), 0.08, 1), veh = !!(a?.M?.wheels || b?.M?.wheels);
       this.say(o.kind === 'rock' ? (veh ? 'clang' : 'rock') : o.kind === 'log' || (o.M?.wood && o.type !== 'sheet') ? 'wood' : ['bag', 'bale', 'cone'].includes(o.type) ? 'soft' : ['cblock', 'barrier'].includes(o.type) ? 'rock' : 'clang', t, s);
       if (ground && m > 250 && F > m * 500 && o.kind) { const r = Math.min(1.1, o.r * 0.9), k = Math.min(0.07, F / m * 5e-5); let vol = 0; T.each(t.x, t.z, r, i => { vol += T.cut(i, T.h[i] - k, 1, k); }); if (vol > 0) for (let i = 0; i < 5; i++) T.deposit(t.x + Math.cos(i * 1.257) * (r + 0.35), t.z + Math.sin(i * 1.257) * (r + 0.35), vol / 5, 0.55); } } // heavy things leave a dent
   }
@@ -281,7 +283,7 @@ export class World {
     if (!this.blasting) return this.events.push({ e: 'note', id: p.id, m: 'The host has switched blasting off' }); if ((p.nextCharge || 0) > this.time) return this.events.push({ e: 'note', id: p.id, m: `Next charge in ${Math.ceil(p.nextCharge - this.time)} seconds` });
     p.nextCharge = this.time + 8; const f = this.ahead(p, 0.9), o = this.addProp('charge', t.x + f.x, t.z + f.z, p.in.yaw); o.b.setTranslation({ x: t.x + f.x, y: Math.max(t.y - 0.4, this.T.heightAt(t.x + f.x, t.z + f.z) + 0.15), z: t.z + f.z }, true); o.fuse = 5; o.by = p; this.events.push({ e: 'body', body: this.describe(o) });
   }
-  fuses() { for (const o of [...this.bodies]) if (o.fuse !== undefined && (o.fuse -= DT) <= 0) { const t = o.b.translation(); this.removeBody(o); this.explode(t, o.by); } }
+  fuses() { for (const o of [...this.bodies]) if (o.fuse !== undefined && (o.fuse -= DT) <= 0) { const t = o.b.translation(); this.removeBody(o); o.bomb ? this.burst(t, o.bomb, o.by) : this.explode(t, o.by); } }
   explode(c, who) {
     const T = this.T, g = T.heightAt(c.x, c.z), near = clamp(1 - (c.y - g) / 3, 0, 1), R = 3.1; this.events.push({ e: 'boom', x: +c.x.toFixed(2), y: +c.y.toFixed(2), z: +c.z.toFixed(2) }); let vol = 0, stone = 0;
     if (near > 0) { T.each(c.x, c.z, R, (i, d) => { const k = 1.5 * near * (1 - (d / R) ** 2); if (T.h[i] - T.rock[i] < k) { const was = T.rock[i]; T.rock[i] = Math.max(3, was - 1.1 * near, T.h[i] - k); stone += was - T.rock[i]; } vol += T.cut(i, T.h[i] - k, 9, 9); }); for (let i = 0; i < 26; i++) { const a = i * 2.4, r = R + 0.4 + (i % 5) * 0.7; T.deposit(c.x + Math.cos(a) * r, c.z + Math.sin(a) * r, vol / 26, 1); } T.each(c.x, c.z, R + 0.6, i => { const l = Math.min(0.15, Math.max(0, T.h[i] - T.rock[i])); if (T.loose[i] < l) T.loose[i] = l; }); for (let n = stone > 9 && this.bodies.length < 220 ? 3 : 0; n > 0; n--) { const a = n * 2.1 + c.x, o = this.addRock(c.x + Math.cos(a), c.z + Math.sin(a), 0.34 + n * 0.07, (this.nextId * 31) % 9973); o.b.setLinvel({ x: Math.cos(a) * 5, y: 7, z: Math.sin(a) * 5 }, true); this.events.push({ e: 'body', body: this.describe(o) }); } if (who?.stats) who.stats.dirt += vol; }
@@ -289,7 +291,8 @@ export class World {
     for (const o of [...this.bodies]) { const t = o.b.translation(), l = len(sub(t, c)); if (l > 11) continue; if (o.fuse !== undefined) { o.fuse = Math.min(o.fuse, 0.12 + l * 0.04); continue; } if (o.held) continue; if (o.M?.brk && l < 4.5) { this.smash(o); continue; } if (o.kind === 'rock' && l < 3.2 && this.crackRock(o, 45 * (1 - l / 4), who)) continue; push(o.b, o.b.mass(), 9 * Math.min(1, 700 / o.b.mass())); }
     for (const v of this.vehicles) push(v.b, v.mass, 4.5 * Math.min(1, 9000 / v.mass), 0.8);
     for (const tr of this.trees) if (tr.up || tr.stump) { const dx = tr.x - c.x, dz = tr.z - c.z, d = Math.hypot(dx, dz) || 1; if (d > 7) continue; const [hold, how] = this.holdOf(tr); if (1.9e6 / Math.max(1, d) ** 2 > hold) tr.up ? this.fell(tr, { x: dx / d, y: 0, z: dz / d }, who, how) : this.pullStump(tr, who); else if (tr.up) this.say('wood', { x: tr.x, y: tr.y + 1, z: tr.z }, 0.5, { tree: tr.id }); }
-    for (const p of [...this.players.values(), ...this.npcs]) if (!p.veh && !p.ride) { const t = p.b.translation(), d = sub(t, c), l = len(d); if (l < 8) { this.knock(p, 2.4, { x: d.x / (l || 1) * 5, y: 0, z: d.z / (l || 1) * 5 }); push(p.b, 85, 11, 0.8); p.v0 = null; } }
+    for (const q of [...this.zombies]) { const d = sub(q.b.translation(), c), l = len(d); if (l < 11) this.wound(q, 520 * (1 - l / 12), mulS(d, 1 / (l || 1)), who, 0); }
+    for (const p of [...this.players.values(), ...this.npcs, ...this.zombies]) if (!p.veh && !p.ride) { const t = p.b.translation(), d = sub(t, c), l = len(d); if (l < 8) { this.knock(p, 2.4, { x: d.x / (l || 1) * 5, y: 0, z: d.z / (l || 1) * 5 }); push(p.b, 85, 11, 0.8); p.v0 = null; } }
   }
 
 
@@ -497,18 +500,18 @@ export class World {
       for (let s = 0; s <= n; s++) { const p = n ? add(c, rot(q, { x: 0, y: (s / n - 0.5) * o.L, z: 0 })) : c;
         T.each(p.x, p.z, Math.max(o.r, 0.36), (i, d) => { const top = p.y + (o.top ?? Math.sqrt(Math.max(0, o.r * o.r - d * d)) * 0.9) - T.h[i]; if (top > 0.05 && p.y - o.r < T.h[i] + (next.get(i)?.[0] || 0) + 0.45) put(i, top, tight); }); }
     }
-    for (const i of this.obsCells || []) if (!next.has(i)) obs[i] = 0; for (const [i, [h, k]] of next) obs[i] = k === 2 ? -h - 512 : k ? -h : h; // see water.js: how much each kind leaks this.obsCells = [...next.keys()];
+    for (const i of this.obsCells || []) if (!next.has(i)) obs[i] = 0; for (const [i, [h, k]] of next) obs[i] = k === 2 ? -h - 512 : k ? -h : h; /* see water.js: how much each kind leaks */ this.obsCells = [...next.keys()];
     for (const t of this.trees) if (t.up) { const h = T.heightAt(t.x, t.z), deep = this.W.depthAt(t.x, t.z), f = deep > 1 ? this.W.velAt(t.x, t.z) : null; if (h < t.y - 0.65 || (f && Math.hypot(f.x, f.z) * deep > 4.5)) { const n = T.normalAt(t.x, t.z), l = Math.hypot(n.x, n.z) || 1; this.fell(t, f ? { x: f.x, y: 0, z: f.z } : { x: n.x / l, y: 0, z: n.z / l }, null, 'root'); } } // roots washed out or dug away
   }
 
   step() {
     this.tick++; this.time += DT;
-    for (const p of this.players.values()) this.stepPlayer(p); for (const p of this.npcs) this.stepPlayer(p); for (const v of this.vehicles) { v.vel = v.b.linvel(); this.stepVehicle(v); }
+    for (const p of this.players.values()) this.stepPlayer(p); for (const p of this.npcs) this.stepPlayer(p); for (const p of this.zombies) this.stepPlayer(p); for (const v of this.vehicles) { v.vel = v.b.linvel(); this.stepVehicle(v); }
     this.stepCables(); this.stepTrees(); this.liftLogs(); this.stepBodies(); if (this.tick % 3 === 0) { this.T.slump(); this.T.slump(); if (this.inlineWater) this.W.step(0.05); } if (this.tick % 30 === 0) { this.obstacles(); this.stepBuild(); }
-    this.syncColliders(); this.fuses(); this.P.step(this.q); this.impacts(); this.checkKnocks();
+    this.syncColliders(); this.fuses(); this.stepArms(); this.P.step(this.q); this.impacts(); this.checkKnocks();
     if (this.tick % 60 === 0) for (const o of [...this.bodies, ...this.vehicles]) { if (o.held || o.b.isFixed()) continue; const t = o.b.translation(), x = clamp(t.x, 3, SIZE - 3), z = clamp(t.z, 3, SIZE - 3), g = this.T.heightAt(x, z); if (o.L && (z !== t.z || x !== t.x)) { this.removeBody(o); continue; } if (x !== t.x || z !== t.z || t.y < g - 2) { o.b.setTranslation({ x, y: g + 1.5, z }, true); o.b.setLinvel({ x: 0, y: 0, z: 0 }, true); } }
   }
   flip(p) { const v = p.veh; if (!v) return; const t = v.b.translation(), f = rot(v.b.rotation(), { x: 0, y: 0, z: 1 }); v.b.setTranslation({ x: t.x, y: this.T.heightAt(t.x, t.z) + v.M.rideY + 0.6, z: t.z }, true); v.b.setRotation(yawQ(Math.atan2(f.x, f.z)), true); v.b.setLinvel({ x: 0, y: 0, z: 0 }, true); v.b.setAngvel({ x: 0, y: 0, z: 0 }, true); for (const k of v.wheels) k.sink = 0; }
   floodedHouses() { return this.T.houses.map(p => +[[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].some(([a, b]) => this.W.depthAt(p.x + a, p.z + b) > 0.25)); }
 }
-for (const [name, part] of [['woods', Woods], ['build', Build]]) { for (const k in part) if (k in World.prototype) throw new Error(`${name}.js defines ${k}, which already exists`); Object.assign(World.prototype, part); }
+for (const [name, part] of [['woods', Woods], ['build', Build], ['arms', Arms]]) { for (const k in part) if (k in World.prototype) throw new Error(`${name}.js defines ${k}, which already exists`); Object.assign(World.prototype, part); }

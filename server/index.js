@@ -1,5 +1,5 @@
 import http from 'node:http'; import https from 'node:https'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import zlib from 'node:zlib'; import { fileURLToPath } from 'node:url'; import { randomInt } from 'node:crypto';
-import { WebSocketServer } from 'ws'; import { Room, MAX_CREW } from './room.js';
+import { WebSocketServer } from 'ws'; import { Room, MAX_CREW } from './room.js'; import { unpack, restore, MAX_FILE } from './save.js';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), PORT = +process.env.PORT || 3070, SPORT = +process.env.HTTPS_PORT || PORT + 373, DIST = path.resolve(HERE, process.env.DIST || '../dist'), MAX_ROOMS = +process.env.MAX_ROOMS || 3;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.hdr': 'application/octet-stream', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.webmanifest': 'application/manifest+json' };
 const rooms = new Map(), packed = new Map(), LAN = Object.values(os.networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254')).map(a => a.address).sort((a, b) => (b.startsWith('192.168.') ? 1 : 0) - (a.startsWith('192.168.') ? 1 : 0)); let secure = false;
@@ -7,6 +7,7 @@ const json = (s, o) => s.writeHead(200, { 'content-type': 'application/json', 'c
 function serve(q, s) {
   let p; try { p = decodeURIComponent(new URL(q.url, 'http://x').pathname); } catch { s.writeHead(400).end(); return; }
   if (p === '/api/rooms') return json(s, [...rooms.values()].filter(r => r.opts.pub && r.clients.size && !(r.phase === 'play' && !r.opts.late)).map(r => r.info()));
+  if (p === '/api/restore') return upload(q, s);
   if (p === '/api/info') return json(s, { lan: LAN, port: PORT, sport: secure ? SPORT : 0, max: MAX_CREW });
   const f = path.join(DIST, p === '/' ? 'index.html' : p); if (!f.startsWith(DIST + path.sep)) { s.writeHead(403).end(); return; }
   fs.stat(f, (e, st) => {
@@ -16,16 +17,25 @@ function serve(q, s) {
     s.writeHead(200, { ...h, 'content-length': st.size }); fs.createReadStream(f).pipe(s);
   });
 }
+// A saved game comes back from a player's computer. It becomes a room of its own; whoever sent it joins with the code.
+let busy = 0; const same = q => { const o = q.headers.origin; if (!o) return true; try { return new URL(o).host === q.headers.host; } catch { return false; } };
+function upload(q, s) {
+  const no = (c, m) => { if (!s.headersSent) s.writeHead(c, { 'content-type': 'application/json' }).end(JSON.stringify({ error: m })); }; if (q.method !== 'POST' || !same(q)) return no(405, 'Not allowed'); if (busy > 1) return no(503, 'The server is busy. Try again in a moment'); if (+q.headers['content-length'] > MAX_FILE) return no(413, 'That file is too big');
+  busy++; let n = 0, done = false; const parts = [], end = () => { if (!done) { done = true; busy--; } }; q.setTimeout(30e3, () => q.destroy()); q.on('close', () => { if (!q.complete) end(); }); q.on('error', end);
+  q.on('data', b => { n += b.length; if (n > MAX_FILE) { no(413, 'That file is too big'); end(); q.destroy(); } else parts.push(b); });
+  q.on('end', async () => { let r = null; try { const f = await unpack(Buffer.concat(parts)); sweep(); if (!makeRoom()) return no(503, `This server is already running ${MAX_ROOMS} games. Try again later.`); const code = newCode(); r = takeRoom(code); restore(r, f); r.emptySince = Date.now(); rooms.set(code, r); console.log('room', code, 'continued'); json(s, { code }); } catch (e) { r?.close(); console.error('restore:', e.message); no(400, 'That saved game could not be read'); } finally { end(); } });
+}
 const wss = new WebSocketServer({ noServer: true, maxPayload: 24576, perMessageDeflate: { threshold: 1024, zlibDeflateOptions: { level: 1 } } });
 // A world takes a moment to build, so one is kept ready while nobody is playing.
 let spare = null; const prepare = () => { if (!spare && rooms.size < MAX_ROOMS && ![...rooms.values()].some(r => r.clients.size)) spare = new Room(''); };
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', newCode = () => { for (;;) { const c = Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); if (!rooms.has(c)) return c; } };
+const sweep = () => { for (const [k, x] of rooms) if (x.broken) rooms.delete(k); }, makeRoom = () => { if (rooms.size < MAX_ROOMS) return true; const idle = [...rooms.values()].find(x => !x.clients.size); if (!idle) return false; idle.close(); rooms.delete(idle.code); return true; }, takeRoom = code => { const r = spare || new Room(code); spare = null; r.code = code; return r; };
 wss.on('connection', (ws, q) => {
   ws.on('error', () => {}); const u = new URL(q.url, 'http://x').searchParams, no = (m, x) => { ws.send(JSON.stringify({ t: 'full', m, ...x })); ws.close(); }, name = (u.get('name') || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 16) || 'Worker', token = (u.get('tok') || '').replace(/[^\w-]/g, '').slice(0, 40), look = (u.get('look') || '').split('.').map(Number);
-  let code = (u.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), r = rooms.get(code); for (const [k, x] of rooms) if (x.broken) { rooms.delete(k); if (x === r) r = undefined; }
+  let code = (u.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), r; sweep(); r = rooms.get(code);
   if (u.get('act') === 'host') {
-    if (rooms.size >= MAX_ROOMS) { const idle = [...rooms.values()].find(x => !x.clients.size); if (!idle) return no(`This server is already running ${MAX_ROOMS} games. Join one, or try again later.`); idle.close(); rooms.delete(idle.code); }
-    code = newCode(); r = spare || new Room(code); spare = null; r.code = code; r.setup({ title: u.get('title') || `${name}'s crew`, pub: u.get('pub') === '1' }); r.emptySince = Date.now(); rooms.set(code, r); console.log('room', code);
+    if (!makeRoom()) return no(`This server is already running ${MAX_ROOMS} games. Join one, or try again later.`);
+    code = newCode(); r = takeRoom(code); r.setup({ mode: u.get('mode'), title: u.get('title') || `${name}'s crew`, pub: u.get('pub') === '1' }); r.emptySince = Date.now(); rooms.set(code, r); console.log('room', code);
   } else if (!r) return no(code ? `There is no game with the code ${code}. Check the letters, or host a new one.` : 'Type the code your friend gave you.');
   const why = r.refuse(token); if (why) return no(why); for (const c of r.clients.values()) if (token && c.token === token) c.ws.close(); r.join(ws, name, look.length === 3 && look.every(Number.isFinite) ? look : null, token);
 });

@@ -17,9 +17,14 @@ export const PROPS = {
   panel:  { name: 'plywood board', half: [1.2, 0.6, 0.03], mass: 26, brk: 5e4, vol: 0.086, carry: 1, wood: 1, wall: 1, block: 2, bend: 7e3 },
   sheet:  { name: 'steel sheet', half: [1.2, 0.6, 0.03], mass: 22, vol: 0.004, carry: 1, wood: 1, wall: 1, block: 2, bend: 5e3 },
   cblock: { name: 'concrete block', half: [0.3, 0.15, 0.15], mass: 42, vol: 0.022, carry: 1, block: 1 },
+  brick:  { name: 'brick block', half: [0.3, 0.1, 0.15], mass: 24, vol: 0.018, carry: 1, block: 1 },
   barrier: { name: 'concrete barrier', half: [1, 0.45, 0.3], mass: 1150, vol: 0.5, block: 1 },
   stock:  { name: 'building supplies', half: [0.75, 0.45, 0.6], mass: 420, vol: 0.6 },
+  armory: { name: 'weapon store', half: [0.85, 0.5, 0.55], mass: 520, vol: 0.9 },
+  grenade: { name: 'grenade',  half: [0.06, 0.07, 0.06], mass: 0.6, vol: 0.0004 },
+  firebomb: { name: 'firebomb', half: [0.05, 0.12, 0.05], mass: 0.8, vol: 0.0007 },
+  mine:   { name: 'land mine',  half: [0.17, 0.05, 0.17], mass: 7, vol: 0.003 },
 };
 // What a supply pallet hands out, in picker order.
-export const SUPPLY = ['bag', 'plank', 'post', 'beam', 'panel', 'sheet', 'cblock', 'crate', 'barrel'];
+export const SUPPLY = ['bag', 'plank', 'post', 'beam', 'panel', 'sheet', 'cblock', 'brick', 'crate', 'barrel'];
 export const NAILS = 4, MAX_BUILT = 320; // most nails in one joint; most loose pieces the crew can add to one world

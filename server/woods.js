@@ -17,6 +17,7 @@ export const Woods = {
     this.standCollider(t); this.trees.push(t); return t;
   },
   standCollider(t) { if (t.c) this.dropCollider(t); t.c = this.P.createCollider(this.loud(RAPIER.ColliderDesc.cylinder(3, t.r * 0.9), 3000).setTranslation(t.x, t.y + 3, t.z).setCollisionGroups(G_TREE), this.ground); this.treeOf.set(t.c.handle, t); },
+  stumpCollider(t) { t.c = this.P.createCollider(this.loud(RAPIER.ColliderDesc.cylinder(t.stump / 2, t.r * 0.95), 3000).setTranslation(t.x, t.y + t.stump / 2, t.z).setCollisionGroups(G_TREE), this.ground); this.treeOf.set(t.c.handle, t); },
   dropCollider(t) { if (!t.c) return; this.treeOf.delete(t.c.handle); this.P.removeCollider(t.c, false); t.c = null; },
   treeRow(t) { return [t.id, r2(t.x), r2(t.y), r2(t.z), r2(t.s), t.kind, r2(t.yaw), +t.up, r3(t.r), t.stump, t.cuts.map(c => [r2(c.y), r2(c.a), r2(c.d), c.saw]), r3(t.px), r3(t.pz), t.end || 0]; },
 
@@ -65,7 +66,7 @@ export const Woods = {
     if (!t.up) return; t.up = false; this.dropCollider(t); const d = Math.hypot(dir.x, dir.z) || 1, S = SPECIES[t.kind], from = how === 'root' ? 0 : t.cuts[0]?.y || (t.cuts.length ? CUT_AT : 1), L = t.H * 0.94 - from, r0 = radiusAt(t.kind, t.r, t.H, from), r1 = radiusAt(t.kind, t.r, t.H, t.H * 0.94), a = Math.max(0.12, Math.hypot(t.px, t.pz)), q = tiltQ(dir.x / d * a, dir.z / d * a), c = rot(q, { x: 0, y: from + L / 2 + 0.05, z: 0 });
     const b = this.logBody({ x: t.x + c.x, y: t.y + c.y, z: t.z + c.z }, q, L, r0, r1, S.dens); b.setAngvel({ x: dir.z / d * 0.35, y: 0, z: -dir.x / d * 0.35 }, true);
     const o = this.addLog(b, t.kind, L, r0, r1, { limbs: 1, ends: [how, 'top'], s: t.s, from, yaw: t.yaw, H: t.H }); if (who?.stats) who.stats.trees++;
-    if (how === 'root') { t.stump = 0; this.crater(t); } else { t.stump = r2(from); t.end = how === 'snap' ? 1 : 0; t.px = t.pz = t.lx = t.lz = 0; t.c = this.P.createCollider(this.loud(RAPIER.ColliderDesc.cylinder(from / 2, t.r * 0.95), 3000).setTranslation(t.x, t.y + from / 2, t.z).setCollisionGroups(G_TREE), this.ground); this.treeOf.set(t.c.handle, t); }
+    if (how === 'root') { t.stump = 0; this.crater(t); } else { t.stump = r2(from); t.end = how === 'snap' ? 1 : 0; t.px = t.pz = t.lx = t.lz = 0; this.stumpCollider(t); }
     for (const k of this.cables) for (const e of [k.a, k.b]) if (e?.tree === t && (how === 'root' || e.h > from)) { e.l = unrot(q, sub(this.anchorPos(e), b.translation())); e.o = o; e.tree = null; }
     t.log = o; this.events.push({ e: 'fell', tree: t.id, stump: t.stump, end: t.end || 0, how, body: this.describe(o) }); return o;
   },

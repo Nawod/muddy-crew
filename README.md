@@ -9,6 +9,12 @@ Friends on the same network use the addresses the server prints. Microphones onl
 Playing over the internet needs a host that people can reach, and `STUN` set for voice.
 `npm test` runs the simulation, machine, tool, storm, townspeople and multiplayer checks (a bit over a minute; the flood tests simulate minutes of water).
 
+## Jobs
+The host picks one in the waiting room: free work, storm season, or zombie nights (build by day, hold the town from midnight to dawn, five nights). In zombie nights G swaps tools and weapons, right click aims, R reloads, Y hands over ammunition, F opens the weapon store.
+
+## Saved games
+The game saves itself in the host's browser, not on the server. Continue it from the start page on the same computer; friends join with the new code and get their things back. The save is deleted when the zombie nights are won or lost. Clearing the browser's data deletes it too.
+
 ## Controls
 One hand on the mouse, the other around W A S D. W A S D only drives; every joint has its own two inputs, shown on screen.
 

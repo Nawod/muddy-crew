@@ -53,3 +53,13 @@ The world is never reset by the job, so free play continues.
 - Mud: wet loose soil lets wheels sink; past a point they only spin. Towing, digging or planks get the machine out.
 - Speed: the phone's processor was the slow part, not its graphics chip. Machine paint is one shared material (colour, roughness and dirt on the vertices), loose props are drawn per kind, hidden things are not updated. The old quality control lowered sharpness even when that did not help; it now checks, and draws fewer things instead.
 - Phone picture: smoothed edges, full-size ground textures, sharper starting size; the ground shader only looks up the kinds of ground that show.
+
+## v0.6 (2026-12-23)
+- User request: zombie nights as another job, ammunition that runs out and can be shared, a new host when the host leaves, and saved games that live on a player's computer.
+- Zombie nights: five nights. The dead come at midnight (0.85 of the day) until dawn, about three minutes, from 1 to 4 sides that are announced in the morning. Townspeople gather at the square at dusk. Bitten crew have 25 s to use a cure, townspeople 12 s; then they turn and can only bite. Lost when the whole crew or the whole town has turned. A cure works on anyone who has turned, friend or neighbour.
+- Defences are not a special system. One flow map around the town (`server/flow.js`) treats built things as slow, not solid: the dead use a gap if there is one, otherwise they work on the cheapest spot. Under about a metre they climb. Every link adds to how much a piece can take, so cemented blocks last longest.
+- Weapons (`shared/weapons.js`, `server/arms.js`): the server alone decides hits. Two big guns at most, a limited store in green boxes, topped up each morning. Shots and blasts do not hurt friends for good.
+- Saving (`server/save.js`): the server packs the game into one small gzip file and sends it to the host's browser (IndexedDB) every 45 s and at each night change. Nothing stays on the server. The file comes back from a stranger's computer, so every number is checked and every list has a limit. Player tokens are stored as hashes.
+- Host leaves: the next player in line becomes host, in the lobby and in play, and gets the save from then on. The previous host keeps an older copy they can delete.
+- An event may never overwrite the message type: the fire of a firebomb was sent with its seconds in `t` and never shown.
+- Fixed: a dam that was removed went on holding water; a machine smashing something could close the room.
