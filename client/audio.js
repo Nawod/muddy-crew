@@ -1,0 +1,19 @@
+// Everything is synthesised: diesel, rain, river, dirt, thunder, reverse beeper.
+export class Audio {
+  constructor() {
+    const c = this.c = new AudioContext(), sr = c.sampleRate; this.out = c.createGain(); this.out.connect(c.createDynamicsCompressor()).connect(c.destination); const buf = (sec, f) => { const b = c.createBuffer(1, sec * sr, sr), d = b.getChannelData(0); f(d); return b; };
+    this.noise = buf(3, d => { let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; l = l * 0.97 + w * 0.03; d[i] = w * 0.35 + l * 2.2; } for (let i = 0; i < 4000; i++) { const k = i / 4000; d[i] = d[i] * k + d[d.length - 4000 + i] * (1 - k); } });
+    this.diesel = buf(1, d => { const n = 24; for (let f = 0; f < n; f++) { const s = Math.floor(f / n * d.length), a = 0.75 + 0.25 * ((f * 7) % 6) / 6; let lp = 0; for (let i = 0; i < sr * 0.09; i++) { const t = i / sr, w = Math.random() * 2 - 1; lp = lp * 0.86 + w * 0.14; d[(s + i) % d.length] += a * (Math.sin(2 * Math.PI * (62 - 180 * t) * t) * Math.exp(-t * 42) * 0.8 + lp * Math.exp(-t * 60) * 1.1 + Math.sin(2 * Math.PI * 690 * t) * Math.exp(-t * 130) * 0.12); } } });
+    this.rain = this.bed(1700, 0.4, 'highpass'); this.low = this.bed(420, 0.5, 'lowpass'); this.river = this.bed(750, 0.35, 'bandpass'); this.dig = this.bed(520, 0.8, 'bandpass'); this.engines = new Map(); this.vol(+(localStorage.mcVol ?? 0.7));
+  }
+  vol(v) { this.out.gain.value = v; localStorage.mcVol = v; }
+  bed(f, q, type) { const s = this.c.createBufferSource(), b = this.c.createBiquadFilter(), g = this.c.createGain(); s.buffer = this.noise; s.loop = true; s.loopStart = 0.1; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.value = 0; s.connect(b).connect(g).connect(this.out); s.start(0, Math.random() * 2); return g.gain; }
+  to(p, v, t = 0.15) { p.setTargetAtTime(v, this.c.currentTime, t); }
+  engine(id, on, x, z, rpm, back, base) {
+    let e = this.engines.get(id); if (!on) { if (e) this.to(e.g.gain, 0, 0.3); return; }
+    if (!e) { const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(), b = c.createOscillator(), bg = c.createGain(); s.buffer = this.diesel; s.loop = true; f.type = 'lowpass'; g.gain.value = bg.gain.value = 0; s.connect(f).connect(g).connect(p).connect(this.out); b.type = 'square'; b.frequency.value = 1180; b.connect(bg).connect(p); s.start(); b.start(); this.engines.set(id, e = { s, f, g, p, bg }); }
+    const d = Math.hypot(x, z), a = 1 / (1 + (d / 9) ** 1.6); this.to(e.s.playbackRate, base * (0.62 + rpm * 0.95), 0.1); this.to(e.f.frequency, 500 + rpm * 2600 * a + 300, 0.1); this.to(e.g.gain, a * (0.28 + rpm * 0.4)); e.p.pan.value = Math.max(-0.8, Math.min(0.8, x / (d + 4))); this.to(e.bg.gain, back && (this.c.currentTime % 1) < 0.5 ? a * 0.022 : 0, 0.008);
+  }
+  thunder(delay) { const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + delay; s.buffer = this.noise; s.playbackRate.value = 0.35; f.type = 'lowpass'; f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(70, t + 4); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1.5, t + 0.05); g.gain.exponentialRampToValueAtTime(0.4, t + 0.6); g.gain.exponentialRampToValueAtTime(0.001, t + 5); s.connect(f).connect(g).connect(this.out); s.start(t); s.stop(t + 5.2); }
+  crack() { const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime; s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = 900; for (const [d, a] of [[0, 1], [0.13, 0.6], [0.2, 0.9], [1.7, 1.3]]) { g.gain.setValueAtTime(a, t + d); g.gain.exponentialRampToValueAtTime(0.02, t + d + 0.11); } s.connect(f).connect(g).connect(this.out); s.start(t); s.stop(t + 2); }
+}
