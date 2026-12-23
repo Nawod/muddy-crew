@@ -1,4 +1,5 @@
 import { N, DX, TILE, NT } from '../shared/config.js';
+import { BRIDGE } from '../shared/structures.js';
 import { views, makeBuffer, CTRL } from './shared.js';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -28,6 +29,8 @@ export class Terrain {
     const { h, rock } = this;
     this.depot = { x: riverX(285) + 62, z: 285, y: 29.6 };
     this.town = { x: riverX(388) + 44, z: 388 };
+    const slopeAt = z => (riverX(z + 1) - riverX(z - 1)) / 2, BZ = 322, ba = Math.atan(slopeAt(BZ)), bc = { x: riverX(BZ), z: BZ }, bEnd = s => [bc.x + s * BRIDGE.reach * Math.cos(ba), bc.z - s * BRIDGE.reach * Math.sin(ba)];
+    this.farm = { x: riverX(352) - 52, z: 352 }; this.mill = { x: riverX(268) - 36, z: 268 };
     const base = (x, z) => {
       const rx = riverX(z), d = Math.abs(x - rx), bed = riverBed(z), bh = bankH(z), fw = floorW(z), cw = CHANNEL;
       let y = bed + bh * smooth(cw - 1, cw + 2.6, d) + Math.max(0, d - cw) * lerp(0.014, 0.004, smooth(300, 350, z));
@@ -47,6 +50,7 @@ export class Terrain {
       [[this.depot.x - 8, 285], [g.x + 8, 250], [g.x, g.z]],
       [[this.depot.x, 300], [this.depot.x + 2, 335], [t.x + 8, 355], [t.x, 388], [t.x - 6, 430]],
       [[this.depot.x + 12, 275], [this.depot.x + 34, 255], [this.quarry.x - 6, this.quarry.z + 4]],
+      [[this.depot.x + 1, 322], bEnd(1)], [bEnd(-1), [bEnd(-1)[0] - 8, 322], [this.farm.x + 14, 338], [this.farm.x + 6, 352]], [[bEnd(-1)[0] - 8, 322], [this.mill.x - 2, 296], [this.mill.x, 276]],
     ];
     this.roadD = new Float32Array(N * N).fill(99);
     for (const line of this.roads) for (let s = 0; s < line.length - 1; s++) {
@@ -66,6 +70,14 @@ export class Terrain {
       const y = this.heightAt(x, z) + 0.15; flat(x, z, y, 6, 3);
       this.houses.push({ x, z, y, yaw: s > 0 ? -Math.PI / 2 : Math.PI / 2, v: (r * 2 + (s > 0)) % 4 });
     }
+    // everything else that stands in the valley
+    const S = this.structs = [], put = (type, x, z, yaw = 0, pad = 0, y) => { if (pad) { const g = this.heightAt(x, z) + 0.1; flat(x, z, g, pad, 3); } S.push({ type, x, z, y: y ?? this.heightAt(x, z), yaw }); };
+    S.push({ type: 'bridge', x: bc.x, z: bc.z, y: Math.min(this.heightAt(...bEnd(1)), this.heightAt(...bEnd(-1))), yaw: ba });
+    put('shop', t.x + 36, 371, -Math.PI / 2, 7); put('chapel', t.x + 38, 401, -Math.PI / 2, 9); put('well', t.x + 27, 384.5); put('watertower', t.x + 41, 424, 0.3, 4);
+    const F = this.farm, M = this.mill, dp = this.depot; put('barn', F.x, F.z, Math.PI / 2, 9); put('silo', F.x - 2, F.z + 11, 0, 3); put('sawmill', M.x, M.z - 4, 0, 9); put('office', dp.x - 17, dp.z + 6, Math.PI / 2); put('tank', dp.x + 20, dp.z + 1, Math.PI / 2);
+    for (let q = 0; q < 9; q++) put('pole', t.x + 5.2 + (q < 2 ? 3 - q : 0), 340 + q * 12.5); for (let q = 0; q < 6; q++) put('lamp', t.x - 4.6, 349 + q * 16, Math.PI / 2);
+    put('sign', dp.x + 6, 312, Math.PI); put('sign', bEnd(1)[0] + 3, bEnd(1)[1] + 5, Math.PI / 2);
+    let rx = t.x + 50; while (rx < 490 && this.heightAt(rx, 386) < this.heightAt(t.x, 386) + 7) rx += 1; this.refuge = { x: rx, z: 386 }; flat(rx, 386, this.heightAt(rx, 386), 7, 5); put('tent', rx + 3, 381, 0.4); put('tent', rx + 4, 391, -0.5); put('campfire', rx, 386);
     for (let j = 0, i = 0; j < N; j++) for (let k = 0; k < N; k++, i++) {
       const x = k * DX, z = j * DX, d = Math.abs(x - riverX(z));
       const sx = h[j * N + Math.min(N - 1, k + 1)] - h[j * N + Math.max(0, k - 1)], sz = h[Math.min(N - 1, j + 1) * N + k] - h[Math.max(0, j - 1) * N + k];

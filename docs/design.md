@@ -21,3 +21,10 @@ and scanned/generated textures follow once the feel is approved.
 
 **Scenario.** Crew calls the storm when ready; river rises to a peak, then falls. Score = homes kept dry.
 The world is never reset by the job, so free play continues.
+
+## v0.2 (2026-12-23)
+- User feedback: arms were not controllable enough. Levers are now data (`client/controls.js`): one joint, one key pair; looking around never moves a machine.
+- Characters are deliberately funny, not realistic: bean bodies, big hats and noses, rubber-hose limbs. They tumble when hit and get up.
+- New machines: backhoe loader, log grabber, compactor; the dozer got blade angle and a ripper.
+- 14 townspeople walk, chat, dodge machines and run for the hill in a storm. Five hand out jobs, paid in sandbags. Job progress is measured from the world, so any method counts.
+- Optimising: full-detail ground only within 215 m, moving things within 170 m; the client draws only what is in view, far trees become cards, resolution follows the frame rate.

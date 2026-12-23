@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { N, DX, SIZE, TILE, NT, H_SCALE, L_SCALE, decDepth } from '../shared/config.js';
+import { N, DX, SIZE, TILE, NT, H_SCALE, L_SCALE, COARSE, decDepth } from '../shared/config.js';
 const W2 = N / 2, WT = TILE / 2, CH = 64, NC = N / CH; // draw chunks: 64 cells = 32 m
 export const uni = { uGround: { value: null }, uWater: { value: null }, uWet: { value: 0 }, uTime: { value: 0 }, uSky: { value: new THREE.Color(0.6, 0.7, 0.8) }, uSun: { value: new THREE.Vector3(0.4, 0.7, 0.3) }, uSunC: { value: new THREE.Color(1, 0.95, 0.85) }, uMud: { value: 0 }, uCam: { value: new THREE.Vector3() } };
 export const SAMPLE = `
@@ -24,14 +24,14 @@ async function arrayTex(list, srgb, size, alpha) {
 
 export class Land {
   constructor(scene) {
-    this.scene = scene; this.g = new Float32Array(N * N * 4); this.w = new Float32Array(W2 * W2 * 4); this.h0 = null;
+    this.scene = scene; this.g = new Float32Array(N * N * 4); this.w = new Float32Array(W2 * W2 * 4); this.h0 = null; this.far = 1e9;
     this.goal = new Float32Array(W2 * W2); this.depth = new Float32Array(W2 * W2); this.wetT = new Uint8Array(NT * NT); this.busy = new Uint8Array(NT * NT); this.cMax = new Float32Array(NC * NC); this.cMin = new Float32Array(NC * NC);
     const tex = (d, s) => { const t = new THREE.DataTexture(d, s, s, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
     uni.uGround.value = this.gt = tex(this.g, N); this.sentAll = false; this.gt.onUpdate = () => { this.sentAll = !!this.h0; }; // partial uploads only after one full upload
     uni.uWater.value = this.wt = tex(this.w, W2);
   }
   async load(low) {
-    const T = ['leafy_grass', 'brown_mud_dry', 'brown_mud_rocks_01', 'rock_face_03', 'gravelly_sand'], u = (t, s) => `./tex/${t}_${s}.jpg`, S = low ? 512 : 1024;
+    const T = ['leafy_grass', 'brown_mud_dry', 'brown_mud_rocks_01', 'rock_face_03', 'gravelly_sand'], u = (t, s) => `./tex/${t}_${s}.webp`, S = low ? 512 : 1024;
     const [diff, nor] = await Promise.all([arrayTex(T.map(t => u(t, 'diff')), true, S, T.map(t => u(t, 'rough'))), arrayTex(T.map(t => u(t, 'nor')), false, S)]); this.build(diff, nor, low);
   }
   build(diff, nor, low) {
@@ -77,16 +77,16 @@ export class Land {
         }` });
     const g = chunkGeo(32); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0); this.wg = g; this.wm = new THREE.Mesh(g, wm); this.wm.frustumCulled = false; this.wm.renderOrder = 2; this.scene.add(this.wm);
   }
-  init(buf) {
-    const u8 = new Uint8Array(buf), n = N * N, h = new Uint16Array(buf, 4, n), g = this.g; this.h0 = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const c = u8[4 + n * 3 + i]; g[i * 4] = h[i] / H_SCALE; g[i * 4 + 1] = u8[4 + n * 2 + i] / L_SCALE; g[i * 4 + 2] = (c & 127) / 127; g[i * 4 + 3] = c >> 7; this.h0[i] = g[i * 4]; }
-    this.cMax.fill(-1e9); this.cMin.fill(1e9); for (let i = 0; i < n; i++) { const c = (i >> 10 >> 6) * NC + ((i & 1023) >> 6), y = g[i * 4]; if (y > this.cMax[c]) this.cMax[c] = y; if (y < this.cMin[c]) this.cMin[c] = y; }
-    for (let i = 0; i < W2 * W2; i++) this.goal[i] = this.depth[i] = decDepth(u8[4 + n * 4 + i]); for (let t = 0; t < NT * NT; t++) { this.wetT[t] = this.busy[t] = 1; this.surface(t); } this.gt.needsUpdate = this.wt.needsUpdate = true;
+  init(buf) { // the whole valley, blurry; terrain() sharpens it tile by tile as you get near
+    const dv = new DataView(buf), S = N / COARSE + 1, g = this.g, H = new Float32Array(S * S), F = new Float32Array(S * S); this.h0 = true; this.got = new Uint8Array(NT * NT); this.fine = 0; for (let i = 0; i < S * S; i++) { H[i] = dv.getUint16(4 + i * 2, true) / H_SCALE; F[i] = (dv.getUint8(4 + S * S * 2 + i) & 127) / 127; }
+    for (let j = 0; j < N; j++) { const v = j / COARSE, b = v | 0, fb = v - b; for (let k = 0; k < N; k++) { const u = k / COARSE, a = u | 0, fa = u - a, q = b * S + a, i = (j * N + k) * 4, L = A => (A[q] * (1 - fa) + A[q + 1] * fa) * (1 - fb) + (A[q + S] * (1 - fa) + A[q + S + 1] * fa) * fb; g[i] = L(H); g[i + 1] = 0; g[i + 2] = L(F); g[i + 3] = 0; } }
+    this.cMax.fill(-1e9); this.cMin.fill(1e9); for (let i = 0; i < N * N; i++) { const c = (i >> 10 >> 6) * NC + ((i & 1023) >> 6), y = g[i * 4]; if (y > this.cMax[c]) this.cMax[c] = y; if (y < this.cMin[c]) this.cMin[c] = y; }
+    this.goal.fill(0); this.depth.fill(0); for (let t = 0; t < NT * NT; t++) this.surface(t); this.gt.needsUpdate = this.wt.needsUpdate = true;
   }
   terrain(dv) {
-    const c = dv.getUint16(2, true), g = this.g; for (let q = 0, o = 4; q < c; q++, o += 4 + TILE * TILE * 3) { const t = dv.getUint16(o, true), k0 = (t % NT) * TILE, j0 = (t / NT | 0) * TILE;
-      for (let j = 0, e = 0; j < TILE; j++) { const r = (j0 + j) * N + k0; for (let k = 0; k < TILE; k++, e++) { const i = (r + k) * 4, y = dv.getUint16(o + 4 + e * 2, true) / H_SCALE; if (Math.abs(y - this.h0[r + k]) > 0.035) g[i + 3] = Math.min(1, g[i + 3] + 0.5); g[i] = y; g[i + 1] = dv.getUint8(o + 4 + TILE * TILE * 2 + e) / L_SCALE; const cc = (j0 >> 6) * NC + (k0 >> 6); if (y > this.cMax[cc]) this.cMax[cc] = y; if (y < this.cMin[cc]) this.cMin[cc] = y; } if (this.sentAll) this.gt.addUpdateRange(r * 4, TILE * 4); }
-      this.busy[t] = this.wetT[t]; } this.gt.needsUpdate = true;
+    const c = dv.getUint16(2, true), g = this.g, C = TILE * TILE; for (let q = 0, o = 4; q < c; q++, o += 4 + C * 4) { const t = dv.getUint16(o, true), k0 = (t % NT) * TILE, j0 = (t / NT | 0) * TILE, cc = (j0 >> 6) * NC + (k0 >> 6); if (!this.got[t]) { this.got[t] = 1; this.fine++; this.fresh = true; }
+      for (let j = 0, e = 0; j < TILE; j++) { const r = (j0 + j) * N + k0; for (let k = 0; k < TILE; k++, e++) { const i = (r + k) * 4, y = dv.getUint16(o + 4 + e * 2, true) / H_SCALE, f = dv.getUint8(o + 4 + C * 3 + e); g[i] = y; g[i + 1] = dv.getUint8(o + 4 + C * 2 + e) / L_SCALE; g[i + 2] = (f & 127) / 127; g[i + 3] = f >> 7; if (y > this.cMax[cc]) this.cMax[cc] = y; if (y < this.cMin[cc]) this.cMin[cc] = y; } if (this.sentAll) this.gt.addUpdateRange(r * 4, TILE * 4); }
+      this.busy[t] = 1; } this.gt.needsUpdate = true;
   }
   water(dv) { const c = dv.getUint16(2, true); for (let q = 0, o = 4; q < c; q++, o += 2 + WT * WT) { const t = dv.getUint16(o, true), k0 = (t % NT) * WT, j0 = (t / NT | 0) * WT; for (let j = 0, e = 0; j < WT; j++) for (let k = 0; k < WT; k++, e++) this.goal[(j0 + j) * W2 + k0 + k] = decDepth(dv.getUint8(o + 2 + e)); this.busy[t] = 1; } }
   surface(t) { // water surface per vertex; dry cells next to water get a height just under the ground so shorelines close
@@ -101,7 +101,7 @@ export class Land {
   waterAt(x, z) { const i = Math.min(W2 - 1, Math.max(0, Math.round(z))) * W2 + Math.min(W2 - 1, Math.max(0, Math.round(x))); return { d: this.depth[i], y: this.w[i * 4], v: Math.hypot(this.w[i * 4 + 2], this.w[i * 4 + 3]) }; }
   cull(cam) {
     const M = (this._m ||= new THREE.Matrix4()).multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), F = (this._f ||= new THREE.Frustum()).setFromProjectionMatrix(M), B = this._b ||= new THREE.Box3(), c = this.lods.map(() => 0); let wc = 0;
-    for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) { const q = j * NC + i, s = CH * DX; B.min.set(i * s, this.cMin[q] - 1, j * s); B.max.set(i * s + s, this.cMax[q] + 3, j * s + s); if (!F.intersectsBox(B)) continue; const d = B.distanceToPoint(cam.position), l = this.lods.findIndex(o => d < o.d); this.lods[l].g.attributes.off.setXY(c[l]++, i * CH, j * CH);
+    for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) { const q = j * NC + i, s = CH * DX; B.min.set(i * s, this.cMin[q] - 1, j * s); B.max.set(i * s + s, this.cMax[q] + 3, j * s + s); if (!F.intersectsBox(B)) continue; const d = B.distanceToPoint(cam.position); if (d > this.far) continue; const l = this.lods.findIndex(o => d < o.d); this.lods[l].g.attributes.off.setXY(c[l]++, i * CH, j * CH);
       const t = j * 2 * NT + i * 2; if (this.wetT[t] || this.wetT[t + 1] || this.wetT[t + NT] || this.wetT[t + NT + 1]) this.wg.attributes.off.setXY(wc++, i * CH, j * CH); }
     this.lods.forEach((o, i) => { o.g.instanceCount = c[i]; o.g.attributes.off.needsUpdate = true; }); this.wg.instanceCount = wc; this.wg.attributes.off.needsUpdate = true;
   }

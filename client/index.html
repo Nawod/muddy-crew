@@ -1,12 +1,12 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Muddy Crew</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23f5a800' d='M0 0h32v32H0z'/%3E%3Cpath d='M4 8h6l6 9 6-9h6v16h-6v-7l-6 8-6-8v7H4z'/%3E%3C/svg%3E"><link rel="stylesheet" href="./style.css"></head>
 <body><canvas id="gl"></canvas>
-<main id="menu" style="background-image:url(./menu.jpg)"><div class="plate"><h1>Muddy<br>Crew</h1><p>One valley, a river that will not behave, and a yard full of heavy machines. Work it out together.</p>
+<main id="menu" style="background-image:url(./menu.jpg)"><div class="plate"><h1>Muddy<br>Crew</h1><p>One valley, a river that will not behave, and a yard full of heavy machines. Dig, haul, build, and keep the townspeople dry.</p>
 <form id="join"><label>Your name<input id="name" maxlength="16" autocomplete="off" required></label><label>Crew code<input id="room" maxlength="8" autocomplete="off" required></label><button id="go">Enter the valley</button><output id="load"></output></form><p class="small">Friends with the same crew code join your world. Up to four players.</p></div></main>
 <div id="hud" hidden>
-<section id="job"><div id="jobname">Free work</div><div id="jobmain"></div><div id="houses"></div></section>
+<section id="job"><div id="jobname">Free work</div><div id="jobmain"></div><div id="houses"></div><ul id="tasks"></ul></section>
 <section id="crew"></section><section id="toasts" aria-live="polite"></section>
-<section id="mach" hidden><div id="mname"></div><div class="gauge"><i id="fill"></i></div><div id="mload"></div></section>
+<section id="mach" hidden><div id="mname"></div><div class="gauge"><i id="fill"></i></div><div id="mload"></div><div id="levers" hidden></div></section>
 <section id="keys"></section><div id="prompt"></div><div id="dot"></div><div id="names"></div></div>
-<dialog id="yard"><h2>Yard</h2><p>Bring another machine to the depot, or call the storm when your crew is ready.</p><div id="spawns"></div><button id="storm">Call the storm</button><div class="opts"><label>Graphics<select id="q"><option value="high">High</option><option value="low">Low</option></select></label><label>Sound<input id="vol" type="range" min="0" max="1" step=".05"></label></div><button id="close">Back to work</button></dialog>
+<dialog id="yard"><h2>Yard</h2><p>Bring another machine to the depot, or call the storm when your crew is ready.</p><div id="spawns"></div><button id="storm">Call the storm</button><div class="opts"><label>Graphics<select id="q"><option value="high">High</option><option value="low">Low</option></select></label><label>Sound<input id="vol" type="range" min="0" max="1" step=".05"></label></div><details><summary>Change keys</summary><div id="binds"></div></details><button id="close">Back to work</button></dialog>
 <dialog id="result"><h2 id="rh"></h2><p id="rp"></p><button id="rc">Keep working</button></dialog>
 <script type="module" src="./main.js"></script></body></html>
