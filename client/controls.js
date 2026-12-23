@@ -14,10 +14,10 @@ const LEVERS = {
 // name, key, where it works: f on foot, v in a machine, blank both
 const ACTIONS = {
   fwd: ['Forward', 'KeyW'], back: ['Back', 'KeyS'], left: ['Steer left', 'KeyA'], right: ['Steer right', 'KeyD'], use: ['Get in, get out, talk', 'KeyF'], jump: ['Jump, brake, assisted dig', 'Space'],
-  run: ['Run', 'ShiftLeft', 'f'], arm: ['Mouse works the arm', 'ShiftLeft', 'v'], grab: ['Put down, hold with arm', 'KeyG'], hook: ['Hook winch cable', 'KeyX', 'f'], prev: ['Previous tool', 'KeyQ', 'f'], next: ['Next tool', 'KeyE', 'f'], emote: ['Emotes', 'KeyV', 'f'], seat: ['Turn the seat (backhoe)', 'KeyV', 'v'],
+  run: ['Run', 'ShiftLeft', 'f'], arm: ['Mouse works the arm', 'ShiftLeft', 'v'], grab: ['Put down, hold with arm', 'KeyG'], hook: ['Hook winch cable', 'KeyX', 'f'], prev: ['Previous tool, turn a piece left', 'KeyQ', 'f'], next: ['Next tool, turn a piece right', 'KeyE', 'f'], build: ['Building supplies, tip a piece over', 'KeyR', 'f'], emote: ['Emotes', 'KeyV', 'f'], seat: ['Turn the seat (backhoe)', 'KeyV', 'v'],
   view: ['Change view', 'KeyT'], horn: ['Horn, wave', 'KeyH'], mic: ['Microphone on or off', 'KeyB'], map: ['Map', 'KeyM'], chat: ['Chat', 'Enter'], yard: ['Yard menu', 'Tab'], reelIn: ['Winch in', 'Digit1', 'v'], reelOut: ['Winch out', 'Digit2', 'v'], flip: ['Put back on its wheels', 'KeyJ', 'v'],
 };
-const ROW = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => 'Digit' + n).concat('Minus', 'Equal', 'BracketLeft', 'BracketRight'); ROW.forEach((k, i) => { ACTIONS['t' + i] = ['Tool ' + (i + 1), k, 'f']; });
+const ROW = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => 'Digit' + n).concat('Minus', 'Equal', 'BracketLeft', 'KeyZ', 'KeyN', 'KeyC', 'BracketRight'); ROW.forEach((k, i) => { ACTIONS['t' + i] = ['Tool ' + (i + 1), k, 'f']; });
 const NICE = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ShiftLeft: 'Shift', Mouse0: 'Left click', Mouse2: 'Right click', WheelUp: 'Wheel ↑', WheelDown: 'Wheel ↓', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']' }, nice = c => NICE[c] || c.replace(/^(Key|Digit)/, '').replace('Numpad', 'Num ').replace('Bracket', '');
 let map = {}; try { map = JSON.parse(localStorage.mcKeys3 || '{}'); } catch { map = {}; }
 const LK = {}; for (const L of Object.values(LEVERS)) for (const [id, , , p, m] of L) { LK[id + '+'] ||= p.slice(1); LK[id + '-'] ||= m.slice(1); }

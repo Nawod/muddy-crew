@@ -35,7 +35,7 @@ export class Water {
     const add = this.inflow * dt / (this.src.length * area); for (const i of this.src) d[i] += add;
     const edge = (q, i, o) => {
       const di = d[i], dn = d[o]; if (di < 5e-4 && dn < 5e-4) return 0;
-      const gi = h[i], gn = h[o], bi = gi + obs[i], bn = gn + obs[o], Hi = gi + di, Hn = gn + dn;
+      const gi = h[i], gn = h[o], oi = obs[i], on = obs[o], bi = gi + (oi < -400 ? -oi - 512 : oi < 0 ? -oi : oi), bn = gn + (on < -400 ? -on - 512 : on < 0 ? -on : on), Hi = gi + di, Hn = gn + dn;
       const hf = (Hi > Hn ? Hi : Hn) - (bi > bn ? bi : bn), sl = (Hn - Hi) / DX;
       let r = 0;
       if (hf > 0.002) {
@@ -43,9 +43,10 @@ export class Water {
         if (r * r > 25 * hf * hf * hf) { const lim = 5 * hf * Math.sqrt(hf); r = r > 0 ? lim : -lim; } // Froude cap 1.6
         if (r < 1e-6 && r > -1e-6) r = 0;
       }
-      if (obs[i] > 0 || obs[o] > 0) { // water seeping between rocks and logs
+      if (oi !== 0 || on !== 0) { // water seeping: between rocks and logs a lot, through sandbags and boards a little, through cement not at all
+        const leak = oi < -400 || on < -400 ? 0 : oi < 0 || on < 0 ? 0.12 : 1;
         const under = Math.min((bi > bn ? bi : bn), Hi > Hn ? Hi : Hn) - (gi > gn ? gi : gn);
-        if (under > 0.01) { const p = -Math.sign(sl) * under * 0.35 * Math.sqrt(Math.min(4, Math.abs(sl))); r += p * 0.6; }
+        if (leak && under > 0.01) { const p = -Math.sign(sl) * under * 0.35 * Math.sqrt(Math.min(4, Math.abs(sl))); r += p * 0.6 * leak; }
       }
       return r;
     };

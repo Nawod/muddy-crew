@@ -1,7 +1,7 @@
 // Things a crew member can hold, in belt order. The charge stays last: the belt leaves it out when blasting is off.
 // swing = seconds per swing (the hit lands halfway); hold = runs for as long as the button is down.
 export const TOOLS = [
-  { id: 'hands', name: 'Hands', use: 'Pick up, throw' },
+  { id: 'hands', name: 'Hands', use: 'Pick up, place, throw' },
   { id: 'shovel', name: 'Shovel', use: 'Dig', alt: 'Throw the dirt' },
   { id: 'chainsaw', name: 'Chainsaw', use: 'Cut trees and logs', hold: 1 },
   { id: 'axe', name: 'Axe', use: 'Chop trees, split logs, break wood', swing: 0.7 },
@@ -14,6 +14,9 @@ export const TOOLS = [
   { id: 'bar', name: 'Pry bar', use: 'Lever rocks, logs and stumps', hold: 1 },
   { id: 'rope', name: 'Rope', use: 'Tie it to a tree, log or machine', alt: 'Pull, hold it down' },
   { id: 'chain', name: 'Chain', use: 'Tie two things together for heavy pulls' },
+  { id: 'sack', name: 'Sandbags', use: 'Fill a bag from the ground, then place it', hold: 1 },
+  { id: 'nails', name: 'Hammer and nails', use: 'Nail wood together, drive posts in', swing: 0.5 },
+  { id: 'cement', name: 'Cement', use: 'Join anything that touches', hold: 1 },
   { id: 'charge', name: 'Blasting charge', use: 'Set a charge, then run' },
 ];
 export const T_ = Object.fromEntries(TOOLS.map((t, i) => [t.id, i]));

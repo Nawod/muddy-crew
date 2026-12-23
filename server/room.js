@@ -1,7 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import { N, NT, TILE, DX, H_SCALE, L_SCALE, MSG, COARSE, encDepth } from '../shared/config.js';
 import { MACHINES, JOINT_NAMES } from '../shared/machines.js'; import { TOOLS, EMOTES } from '../shared/tools.js';
-import { World, DT } from './world.js'; import { CTRL } from './shared.js'; import { CHANNEL, riverX } from './terrain.js'; import { Town } from './npcs.js'; import { Jobs } from './jobs.js';
+import { World, DT } from './world.js'; import { SUPPLY } from '../shared/props.js'; import { CTRL } from './shared.js'; import { CHANNEL, riverX } from './terrain.js'; import { Town } from './npcs.js'; import { Jobs } from './jobs.js';
 const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000, W2 = N / 2, WT = TILE / 2, TM = TILE * DX;
 const clampN = v => { v = +v; return v > 1 ? 1 : v < -1 ? -1 : v || 0; };
 const xf = b => { const p = b.translation(), q = b.rotation(); return [r3(p.x), r3(p.y), r3(p.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w)]; };
@@ -17,7 +17,7 @@ export class Room {
     this.town = new Town(w, (p, m) => this.cast({ t: 'say', id: p.id, m })); this.tasks = new Jobs(w);
     this.water = new Worker(new URL('./water-worker.js', import.meta.url), { workerData: T.v.sab });
     this.water.on('error', e => console.error('water thread', e));
-    this.timer = setInterval(() => this.loop(), 8);
+    this.timer = setInterval(() => this.guard(), 8);
   }
   setup(o) { if (o.title) this.opts.title = clean(o.title, 28) || this.opts.title; for (const k of ['pub', 'late', 'blast', 'night']) if (typeof o[k] === 'boolean') this.opts[k] = o[k]; if (['free', 'storms'].includes(o.mode)) this.opts.mode = o.mode; if (this.w) this.w.blasting = this.opts.blast; }
   info() { return { code: this.code, title: this.opts.title, players: this.clients.size, max: MAX_CREW, phase: this.phase, mode: this.opts.mode, storm: this.job.phase === 'storm' ? this.job.level : 0 }; }
@@ -26,6 +26,12 @@ export class Room {
   tellRoom() { this.cast({ t: 'room', code: this.code, phase: this.phase, host: this.host, opts: this.opts, players: [...this.clients.values()].map(c => ({ id: c.id, name: c.name, look: c.look, ready: c.isReady, mic: c.mic })) }); }
   start() { if (this.phase === 'play') return; this.phase = 'play'; this.job.next = this.opts.mode === 'storms' ? 300 : 0; this.tellRoom(); this.cast({ t: 'start' }); }
   close() { clearInterval(this.timer); this.w.T.v.ctrl[CTRL.stop] = 1; }
+  guard() { // a fault in one game must not take the server, or the other games, down with it
+    try { this.loop(); if (this.faults > 0) this.faults -= 0.05; } catch (e) {
+      this.faults = (this.faults || 0) + 1; if (this.faults < 4) console.error(`room ${this.code}:`, e); if (this.faults < 20) return; // a slip now and then is survivable, a broken world is not
+      console.error(`room ${this.code} cannot go on and was closed`); this.broken = true; this.close(); for (const c of [...this.clients.values()]) { c.ws.send(JSON.stringify({ t: 'full', m: 'Something went wrong in this game and it had to close. Sorry! Please host a new one.' })); c.ws.close(); }
+    }
+  }
   loop() {
     const now = performance.now(); this.acc = Math.min(this.acc + (now - this.last) / 1000, 0.1); this.last = now;
     if (!this.clients.size) { this.acc = 0; return; }
@@ -53,7 +59,7 @@ export class Room {
   join(ws, name, look = [0, 0, 0], token = '') {
     const id = this.nextPid++, w = this.w, T = w.T, c = { ws, id, name, token, look: this.lookOf(look, id), isReady: false, mic: 0, said: [], ready: false, need: new Uint8Array(NT * NT).fill(1), sent: new Uint8Array(W2 * W2), seen: new Map() }; this.clients.set(id, c); (this.known ||= new Map()); const pl = w.addPlayer(id, name), old = this.known.get(token); if (!this.host) this.host = id; if (old) { pl.stats = old.stats; pl.b.setTranslation({ x: old.x, y: Math.max(old.y, T.heightAt(old.x, old.z) + 1), z: old.z }, true); }
     ws.on('message', (d, bin) => { if (bin) return; const now = Date.now(); if (now - (c.tick || 0) > 1000) { c.tick = now; c.msgs = 0; } if (++c.msgs > 150) return; let m; try { m = JSON.parse(d); } catch { return; } if (!m || typeof m !== 'object' || (d.length > 2000 && m.t !== 'rtc')) return; try { this.onMsg(c, m); } catch (e) { console.error(e); } });
-    ws.on('close', () => { if (!this.clients.has(id)) return; const p = w.players.get(id), t = w.pos(p); if (token) this.known.set(token, { stats: p.stats, x: t.x, y: t.y + 1, z: t.z }); this.clients.delete(id); w.removePlayer(id); this.toast(`${name} left`); if (this.host === id) { this.host = this.clients.keys().next().value || 0; if (this.host) this.toast(`${this.clients.get(this.host).name} is the host now`); } this.tellRoom(); if (!this.clients.size) this.emptySince = Date.now(); });
+    ws.on('close', () => { if (!this.clients.has(id)) return; if (this.broken) { this.clients.delete(id); return; } const p = w.players.get(id), t = w.pos(p); if (token) this.known.set(token, { stats: p.stats, x: t.x, y: t.y + 1, z: t.z }); this.clients.delete(id); w.removePlayer(id); this.toast(`${name} left`); if (this.host === id) { this.host = this.clients.keys().next().value || 0; if (this.host) this.toast(`${this.clients.get(this.host).name} is the host now`); } this.tellRoom(); if (!this.clients.size) this.emptySince = Date.now(); });
     for (const o of w.bodies) c.seen.set(o.id, o.ver || 0);
     ws.send(JSON.stringify({ t: 'hello', id, room: this.code, phase: this.phase, back: !!old, chat: this.log, stun: process.env.STUN || '', depot: T.depot, town: T.town, houses: T.houses, structs: T.structs, farm: T.farm, vehicles: w.vehicles.map(v => ({ id: v.id, type: v.type })), npcs: w.npcs.map(p => ({ id: p.id, name: p.name, look: p.npc.look, job: p.npc.job })), tasks: Object.values(this.tasks.all).map(({ id, who, title, ask, x, y, z, r, need, unit, over }) => ({ id, who, title, ask, x, y, z, r, need, unit, over })),
       trees: w.trees.map(t => w.treeRow(t)), bodies: w.bodies.map(o => ({ ...w.describe(o), at: xf(o.b) })), players: [...w.players.values()].map(p => ({ id: p.id, name: p.name, look: this.clients.get(p.id).look })) }));
@@ -91,13 +97,13 @@ export class Room {
     for (const o of w.bodies) { const zz = o.b.isSleeping(); if (zz && o.rest) continue; const p = o.b.translation(), q = o.b.rotation(), s = o.sent ||= { x: 1e9, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }, still = Math.abs(p.x - s.x) + Math.abs(p.y - s.y) + Math.abs(p.z - s.z) < 0.012 && Math.abs(q.x * s.qx + q.y * s.qy + q.z * s.qz + q.w * s.qw) > 0.99997; if (!still || zz !== !!o.rest) { Object.assign(s, { x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w }); if (!still) o.ver = (o.ver || 0) + 1; } o.rest = zz; }
     const j = this.job, person = p => { const t = w.pos(p), q = p.down > 0 ? p.b.rotation() : null; return [p.id, r2(t.x), r2(t.y), r2(t.z), r2(p.yaw), p.veh?.id || 0, +!!p.air, p.haul ? 8 : p.saw || 0, p.tool, q ? [r2(q.x), r2(q.y), r2(q.z), r2(q.w)] : 0, p.carry?.id || 0, r2(p.dirt), (p.swim ? 1 : 0) + (p.cheer > 0 || p.wave > w.time ? 2 : 0) + (p.scare > 0 ? 4 : 0) + (p.ride ? 8 : 0) + (p.emote || 0) * 16]; };
     const base = { t: 's', at: Math.round(performance.now()), p: [...w.players.values()].map(person),
-      v: w.vehicles.map(v => ({ i: v.id, x: xf(v.b), j: JOINT_NAMES[v.type].map(n => r3(v.j[n])), l: r2(v.load), h: r2(v.hload), r: r2(v.rpm), d: r2(v.digging), o: r2(v.pour), st: r2(v.steer), s: r2(v.spd || 0), k: r2(v.slip), a: v.driver?.id || 0, e: v.seat | (v.legs ? 2 : 0) | (v.grab || v.tree ? 4 : 0) | (v.hitting ? 8 : 0) | (v.scrape ? 16 : 0), w: v.wheels.map(q => r2(q.c)) })),
+      v: w.vehicles.map(v => ({ i: v.id, x: xf(v.b), j: JOINT_NAMES[v.type].map(n => r3(v.j[n])), l: r2(v.load), h: r2(v.hload), r: r2(v.rpm), d: r2(v.digging), o: r2(v.pour), st: r2(v.steer), s: r2(v.spd || 0), k: r2(v.slip), a: v.driver?.id || 0, e: v.seat | (v.legs ? 2 : 0) | (v.grab || v.tree ? 4 : 0) | (v.hitting ? 8 : 0) | (v.scrape ? 16 : 0) | (v.stuck ? 32 : 0), w: v.wheels.map(q => r2(q.c)) })),
       c: w.cables.map(c => { const A = w.anchorPos(c.a), B = c.b ? w.anchorPos(c.b) : c.p.b.translation(); return [c.id, r2(A.x), r2(A.y), r2(A.z), r2(B.x), r2(B.y), r2(B.z), r2(c.len), c.tension > (c.kind === 'rope' ? 200 : 2e4) ? 1 : 0, { cable: 0, rope: 1, chain: 2 }[c.kind] || 0, c.p?.id || 0]; }),
       g: { ph: j.phase, t: Math.round(j.t), lv: j.level, q: Math.round(j.q || 0), rain: r2(j.rain || 0), wet: r2(w.T.wet), hs: j.wet.join(''), ms: r2(w.T.v.ctrl[CTRL.ms]), jb: this.tasks.list(), jd: this.tasks.done, nx: this.opts.mode === 'storms' && j.phase === 'free' ? Math.ceil(j.next || 0) : 0, tod: Math.round(this.clock / DAY * 1e4) / 1e4 } }; if (this.frame % 60 === 0) base.st = this.board();
     const npc = w.npcs.map(p => [p.b.translation(), person(p)]);
     for (const c of this.clients.values()) { if (!c.ready || this.late(c) && base.at - c.out < 1500) continue; c.out = base.at; const at = c.at || w.T.depot, b = [];
       for (const o of w.bodies) { if (c.seen.get(o.id) === o.ver) continue; const t = o.b.translation(); if (Math.abs(t.x - at.x) > NEAR || Math.abs(t.z - at.z) > NEAR) continue; c.seen.set(o.id, o.ver); b.push([o.id, ...xf(o.b)]); }
-      const me = w.players.get(c.id), pr = me.prog && w.time - me.prog.t < 0.7 ? [me.prog.n, r2(me.prog.v)] : 0; c.ws.send(JSON.stringify({ ...base, b, pr, n: npc.filter(([t]) => Math.hypot(t.x - at.x, t.z - at.z) < NEAR).map(q => q[1]) })); }
+      const me = w.players.get(c.id), pr = me.prog && w.time - me.prog.t < 0.7 ? [me.prog.n, r2(me.prog.v)] : 0, am = w.aim(me); c.ws.send(JSON.stringify({ ...base, b, pr, am, n: npc.filter(([t]) => Math.hypot(t.x - at.x, t.z - at.z) < NEAR).map(q => q[1]) })); }
   }
   onMsg(c, m) {
     const w = this.w, p = w.players.get(c.id); if (!p) return; if (Number.isFinite(m.at)) c.ack = m.at; const host = c.id === this.host;
@@ -111,16 +117,20 @@ export class Room {
     if (m.t === 'host') { if (host && this.clients.has(m.id)) { this.host = m.id; this.toast(`${this.clients.get(m.id).name} is the host now`); this.tellRoom(); } return; }
     if (m.t === 'kick') { const k = this.clients.get(m.id); if (host && k && k !== c) { if (k.token) this.banned.add(k.token); k.ws.send(JSON.stringify({ t: 'full', m: 'The host removed you from this game.' })); k.ws.close(); } return; }
     if (this.phase !== 'play') return;
-    if (m.t === 'in') { const i = p.in; i.mx = clampN(m.mx); i.mz = clampN(m.mz); if (Number.isFinite(m.yaw)) i.yaw = m.yaw; i.a = [0, 1, 2, 3, 4, 5].map(k => clampN(m.a?.[k])); i.run = !!m.run; i.jump = !!m.jump; i.brake = !!m.brake; i.auto = !!m.auto; i.reel = clampN(m.reel); if (p.veh) p.veh.seat = m.seat ? 1 : 0; }
-    else if (m.t === 'use') { if (!p.veh && !p.down && this.greet(p)) return; w.use(p); } else if (m.t === 'hook') w.hook(p); else if (m.t === 'grab') { if (p.veh) w.toggleGrab(p.veh); else if (!p.down) p.carry ? w.drop(p) : w.pickUp(p); } else if (m.t === 'flip') w.flip(p);
+    if (m.t === 'in') { const i = p.in; i.mx = clampN(m.mx); i.mz = clampN(m.mz); if (Number.isFinite(m.yaw)) i.yaw = m.yaw; i.a = [0, 1, 2, 3, 4, 5].map(k => clampN(m.a?.[k])); i.run = !!m.run; i.jump = !!m.jump; i.brake = !!m.brake; i.auto = !!m.auto; i.reel = clampN(m.reel); i.free = !!m.free; i.r = null; const r = m.r; if (Array.isArray(r) && r.length === 6 && r.every(Number.isFinite)) { const t = w.pos(p), l = Math.hypot(r[3], r[4], r[5]); if (l > 0.5 && l < 2 && Math.hypot(r[0] - t.x, r[1] - t.y, r[2] - t.z) < 12) i.r = [r[0], r[1], r[2], r[3] / l, r[4] / l, r[5] / l]; } if (p.veh) p.veh.seat = m.seat ? 1 : 0; }
+    else if (m.t === 'use') { if (!p.veh && !p.down && this.greet(p)) return; w.use(p); } else if (m.t === 'hook') w.hook(p); else if (m.t === 'grab') { if (p.veh) w.toggleGrab(p.veh); else if (!p.down) p.carry ? w.putBack(p) || w.drop(p) : w.pickUp(p); } else if (m.t === 'turn') { if (p.carry && Number.isFinite(m.d)) p.turn = ((p.turn || 0) + Math.max(-1.6, Math.min(1.6, m.d))) % (Math.PI * 2); } else if (m.t === 'tip') { if (p.carry) p.tip = ((p.tip || 0) + 1) % 6; } else if (m.t === 'take') { if (Number.isInteger(m.n) && SUPPLY[m.n]) w.take(p, m.n); } else if (m.t === 'flip') w.flip(p);
     else if (m.t === 'tool') { if (Number.isInteger(m.n) && TOOLS[m.n]) { p.tool = m.n; p.work = 0; if (m.n) w.drop(p); } } else if (m.t === 'wave') p.wave = w.time + 1.6; else if (m.t === 'emote') { if (!p.veh && !p.ride && !p.down) { p.emote = whole(m.n, EMOTES.length - 1); if (p.emote === 1) { p.wave = w.time + 1.6; p.emote = 0; } } } else if (m.t === 'horn') { const now = Date.now(); if (p.veh && now - (p.honked || 0) > 350) { p.honked = now; const t = w.pos(p); this.cast({ t: 'horn', v: p.veh.id }); this.town.honk(t.x, t.z); } }
     else if (m.t === 'storm') { if (host || this.opts.mode === 'free') this.startStorm(); } else if (m.t === 'ping') { const now = Date.now(); if (now - (p.pinged || 0) > 400 && [m.x, m.y, m.z].every(Number.isFinite)) { p.pinged = now; this.cast({ t: 'ping', id: c.id, x: m.x, y: m.y, z: m.z }); } }
-    else if (m.t === 'spawn' && Object.hasOwn(MACHINES, m.type)) this.spawn(m.type, p);
+    else if (m.t === 'spawn' && m.type === 'stock') this.spawnStock(p); else if (m.t === 'spawn' && Object.hasOwn(MACHINES, m.type)) this.spawn(m.type, p);
   }
   lookOf(l, id) { return Array.isArray(l) && l.length === 3 ? [whole(l[0], 5), whole(l[1], 11), whole(l[2], 7)] : [(id - 1) % 4, (id - 1) % 8, 0]; }
   greet(p) { // talk to whoever is right in front of you; people with a job hand it over
     const t = p.b.translation(); let best = null, bd = 2.6; for (const n of this.w.npcs) { const a = n.b.translation(), d = Math.hypot(a.x - t.x, a.z - t.z); if (d < bd && !n.down) { bd = d; best = n; } } if (!best) return false;
     const j = best.npc.job && this.tasks.all[best.npc.job]; best.quiet = 0; if (j && !j.over) { const fresh = this.tasks.start(j.id); this.town.talk(best, j.ask, 2); if (fresh) this.cast({ t: 'task', id: j.id }); } else this.town.talk(best, j ? j.thanks : ['Nice machine, that.', 'Keep that river in its bed, please.', 'I waved at a digger once. It waved back.', 'Barb at the depot always has work.', 'If it rains, I am off up the hill.'], 2); return true;
+  }
+  spawnStock(p) { // another pallet of building supplies, on the depot yard
+    const w = this.w, d = w.T.depot; if (w.bodies.filter(o => o.type === 'stock').length >= 10) return this.toast('10 supply pallets are already out', 'bad');
+    for (let a = 0; a < 12; a++) { const x = d.x - 9 + (a % 6) * 3.2, z = d.z + 16 + (a / 6 | 0) * 2.6; if (w.bodies.every(o => { const t = o.b.translation(); return Math.hypot(t.x - x, t.z - z) > 1.7; }) && w.vehicles.every(v => { const t = v.b.translation(); return Math.hypot(t.x - x, t.z - z) > 4.5; }) && [...w.players.values()].every(q => { const t = w.pos(q); return Math.hypot(t.x - x, t.z - z) > 1.6; })) { const o = w.addProp('stock', x, z, 0); this.cast({ t: 'ev', e: 'body', body: w.describe(o) }); return this.toast(`${p.name} brought in: building supplies`); } } this.toast('No free space at the depot', 'bad');
   }
   spawn(type, p) {
     const w = this.w, d = w.T.depot; if (w.vehicles.length >= MAX_VEHICLES) return this.toast(`The depot is empty: ${MAX_VEHICLES} machines are already out`, 'bad');

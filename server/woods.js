@@ -55,7 +55,7 @@ export const Woods = {
     if (L > 3) { put(-L / 4, L / 4, (r0 + rm) / 2); put(L / 4, L / 4, Math.max(0.11, (r1 + rm) / 2)); } else put(0, L / 2, rm); return b;
   },
   liftLogs() { // a thin end that was driven into the ground comes back up instead of anchoring the whole log
-    for (const o of this.bodies) { if (o.kind !== 'log' || o.held || o.b.isSleeping()) continue; const c = o.b.translation(), a = rot(o.b.rotation(), { x: 0, y: 1, z: 0 }); let up = 0, e = 0;
+    for (const o of this.bodies) { if (o.kind !== 'log' || o.held || o.b.isSleeping() || o.b.isFixed()) continue; const c = o.b.translation(), a = rot(o.b.rotation(), { x: 0, y: 1, z: 0 }); let up = 0, e = 0;
       for (const s of [-1, 1]) { const x = c.x + a.x * s * o.L / 2, z = c.z + a.z * s * o.L / 2, d = this.T.heightAt(x, z) - c.y - a.y * s * o.L / 2; if (d > up) { up = d; e = s; } } if (up < 0.02) continue;
       o.b.setTranslation({ x: c.x, y: c.y + Math.min(up, 0.06) * 0.5, z: c.z }, true); const P = add(c, { x: a.x * e * o.L / 2, y: a.y * e * o.L / 2, z: a.z * e * o.L / 2 }), v = o.b.velocityAtPoint(P); if (v.y < 0.6) o.b.applyImpulseAtPoint({ x: 0, y: o.b.mass() * 0.12 * (0.6 - v.y), z: 0 }, P, true); }
   },
@@ -78,14 +78,14 @@ export const Woods = {
   notch(o, y, a, d, saw, span) { let c = o.cuts.find(c => Math.abs(c.y - y) < span && Math.abs(wrap(c.a - a)) < 1.2); if (!c) { if (o.cuts.length > 5) return o.cuts.at(-1); c = { y, a, d: 0, saw }; o.cuts.push(c); } c.d += d; return c; },
   tellCut(o, c, k) { if (c.d - (c.sent || 0) < 0.025) return; c.sent = c.d; this.events.push({ e: 'cut', [k]: o.id, n: o.cuts.indexOf(c), c: [r2(c.y), r2(c.a), r2(c.d), c.saw] }); },
   chop(t, units, p, at, saw) { // at: where the person stands. True once the tree is down
-    const need = woodNeed(t.kind, t.r), c = this.notch(t, CUT_AT, Math.atan2(at.x - t.x, at.z - t.z), units / need, saw, 1), sum = total(t); this.tellCut(t, c, 'tree'); this.progress(p, this.treeName(t), sum);
+    const need = woodNeed(t.kind, t.r), c = this.notch(t, this.cutSpot(p, t, at), Math.atan2(at.x - t.x, at.z - t.z), units / need, saw, 1), sum = total(t); this.tellCut(t, c, 'tree'); this.progress(p, this.treeName(t), sum);
     if (sum > 0.78 && !t.warned) { t.warned = true; this.say('creak', { x: t.x, y: t.y + 1, z: t.z }, 1, { tree: t.id }); } if (sum < 1) return false;
-    const l = Math.hypot(t.lx, t.lz), d = Math.hypot(t.x - at.x, t.z - at.z) || 1; this.fell(t, l > 0.015 ? { x: t.lx / l, z: t.lz / l } : { x: (t.x - at.x) / d, z: (t.z - at.z) / d }, p, 'cut'); return true; // it goes where a rope is pulling, or away from the last cut
+    this.fell(t, this.fallDir(t, at), p, 'cut'); return true; // it goes where a rope is pulling, or away from the last cut
   },
   chopStump(t, units, p) { t.sw = Math.min(1, t.sw + units / (woodNeed(t.kind, t.r) * 1.3)); this.progress(p, `${this.treeName(t)}: roots`, t.sw); if (t.sw >= 1) { this.pullStump(t, p); return true; } return false; },
   chopLog(o, units, p, at, saw) { // branches first, then through the trunk where you stand
     const S = SPECIES[o.wood], name = `${S.name} log, ${Math.round(o.r * 200)} cm`; if (o.limbs > 0) { const was = o.limbs; o.limbs -= units / (woodNeed(o.wood, o.r0) * 0.55 + 0.25); if (o.limbs <= 0 || (was * 5 | 0) !== (o.limbs * 5 | 0)) { o.limbs = Math.max(0, o.limbs); this.events.push({ e: 'limbs', id: o.id, v: r2(o.limbs) }); } this.progress(p, `${S.name}: cutting off the branches`, 1 - o.limbs); return o.limbs <= 0; }
-    if (o.L < 1.7) { this.progress(p, `${name}: short enough to carry or load`, 1); return true; } const l = unrot(o.b.rotation(), sub(at, o.b.translation())), u = clamp(l.y, -o.L / 2 + 0.8, o.L / 2 - 0.8), r = o.r0 + (o.r1 - o.r0) * (u / o.L + 0.5), c = this.notch(o, u, Math.atan2(l.x, l.z), units / Math.max(0.12, woodNeed(o.wood, r) * 0.8), saw, 0.45); this.tellCut(o, c, 'id');
+    if (o.L < 1.7) { this.progress(p, `${name}: short enough to carry or load`, 1); return true; } const { u, a, r } = this.logSpot(p, o, at), c = this.notch(o, u, a, units / Math.max(0.12, woodNeed(o.wood, r) * 0.8), saw, 0.45); this.tellCut(o, c, 'id');
     const sum = o.cuts.reduce((s, k) => s + (Math.abs(k.y - c.y) < 0.45 ? k.d : 0), 0); this.progress(p, name, sum); if (sum < 1) return false; this.splitLog(o, c.y); return true;
   },
   splitLog(o, u = 0) {
@@ -97,7 +97,7 @@ export const Woods = {
     if (g.tree ? it.up ? this.chop(it, k, p, t, 1) : this.chopStump(it, k * 0.7, p) : this.chopLog(it, k, p, t, 1)) p.sawDone = true;
   },
   pry(p, t, g) { // a long steel bar: small force, big lever
-    const f = this.ahead(p, 1); if (g.tree && !g.tree.up) return this.chopStump(g.tree, DT * 0.5, p); if (!g.o) return; const v = g.o.b.linvel(), m = g.o.b.mass(); this.progress(p, `${Math.round(m)} kg`, Math.min(1, 6500 / (m * 9))); if (Math.hypot(v.x, v.z) < 0.9) g.o.b.applyImpulseAtPoint({ x: f.x * 5200 * DT, y: 6500 * DT, z: f.z * 5200 * DT }, add(g.at, { x: -f.x * 0.2, y: -0.1, z: -f.z * 0.2 }), true);
+    const f = this.ahead(p, 1); if (g.tree && !g.tree.up) return this.chopStump(g.tree, DT * 0.5, p); if (!g.o) return; if (g.o.fx?.size) return this.undo(p, g.o); const v = g.o.b.linvel(), m = g.o.b.mass(); this.progress(p, `${Math.round(m)} kg`, Math.min(1, 6500 / (m * 9))); if (Math.hypot(v.x, v.z) < 0.9) g.o.b.applyImpulseAtPoint({ x: f.x * 5200 * DT, y: 6500 * DT, z: f.z * 5200 * DT }, add(g.at, { x: -f.x * 0.2, y: -0.1, z: -f.z * 0.2 }), true);
   },
 
   // ---- arms against trunks -------------------------------------------------------------------
@@ -124,9 +124,9 @@ export const Woods = {
     for (const c of [...this.cables]) {
       if (!c.b) { if (c.kind === 'rope') this.haul(c); else { const t = c.p.b.translation(); if (len(sub(this.anchorPos(c.a), t)) > c.len + 2) { c.p.hook = null; this.cables.splice(this.cables.indexOf(c), 1); } } continue; } const A = this.anchorPos(c.a), B = this.anchorPos(c.b), d = sub(B, A), L = len(d) || 1, max = ROPE[c.kind] || ROPE.cable;
       let reel = 0; for (const v of [c.a.o, c.b.o]) if (v?.driver) reel += v.driver.in.reel || 0; c.len = clamp(c.len - clamp(reel, -1, 1) * 1.1 * DT, 1.5, 60); c.tension = 0; const x = L - c.len; if (x <= 0) { if (x < -0.5 && reel > 0) c.len = L; continue; }
-      const n = { x: d.x / L, y: d.y / L, z: d.z / L }, vel = e => e.o ? e.o.b.velocityAtPoint(this.anchorPos(e)) : { x: 0, y: 0, z: 0 }, dv = sub(vel(c.b), vel(c.a)), rel = dv.x * n.x + dv.y * n.y + dv.z * n.z, ms = [c.a.o, c.b.o].filter(Boolean).map(o => o.b.mass()), mm = ms.length ? Math.min(...ms) : 0;
-      const f = clamp(x * mm * 60 + rel * mm * 7, 0, max * 1.15); c.tension = f; c.len = Math.max(c.len, L - 1.2); c.over = f > max ? (c.over || 0) + DT : 0; if (c.over > 0.12) { this.cables.splice(this.cables.indexOf(c), 1); this.say('snap', add(A, { x: d.x / 2, y: d.y / 2, z: d.z / 2 }), 1); continue; }
-      for (const [e, s, P] of [[c.a, 1, A], [c.b, -1, B]]) if (e.o) e.o.b.applyImpulseAtPoint({ x: n.x * s * f * DT, y: n.y * s * f * DT, z: n.z * s * f * DT }, P, true); else if (e.tree) { const v = (e === c.a ? c.b : c.a).o; this.loadTree(e.tree, n.x * s * f, n.z * s * f, e.h, v?.driver, v?.M?.wheels ? v : null); }
+      const n = { x: d.x / L, y: d.y / L, z: d.z / L }, vel = e => e.o ? e.o.b.velocityAtPoint(this.anchorPos(e)) : { x: 0, y: 0, z: 0 }, dv = sub(vel(c.b), vel(c.a)), rel = dv.x * n.x + dv.y * n.y + dv.z * n.z, ms = [c.a.o, c.b.o].filter(o => o && !o.b.isFixed()).map(o => o.b.mass()), mm = ms.length ? Math.min(...ms) : 0;
+      const f = clamp(x * mm * 60 + rel * mm * 7, 0, max * 1.15); c.tension = f; if (f > 2500) for (const e of [c.a, c.b]) if (e.o?.wheels && !e.o.driver) { e.o.towT = this.time + 0.4; e.o.b.wakeUp(); } c.len = Math.max(c.len, L - 1.2); c.over = f > max ? (c.over || 0) + DT : 0; if (c.over > 0.12) { this.cables.splice(this.cables.indexOf(c), 1); this.say('snap', add(A, { x: d.x / 2, y: d.y / 2, z: d.z / 2 }), 1); continue; }
+      for (const [e, s, P] of [[c.a, 1, A], [c.b, -1, B]]) if (e.o?.fx?.size && this.strain(e.o, f)) continue; else if (e.o) e.o.b.applyImpulseAtPoint({ x: n.x * s * f * DT, y: n.y * s * f * DT, z: n.z * s * f * DT }, P, true); else if (e.tree) { const v = (e === c.a ? c.b : c.a).o; this.loadTree(e.tree, n.x * s * f, n.z * s * f, e.h, v?.driver, v?.M?.wheels ? v : null); }
     }
   },
   haul(c) { // one end in somebody's hands: walk off with it, or dig your heels in and pull
@@ -134,6 +134,6 @@ export const Woods = {
     if (!pull) { c.len = clamp(L, c.len, 22); if (L < c.len + 0.3) return; }
     const v0 = p.b.linvel(), h = Math.hypot(n.x, n.z) || 1, av = c.a.o ? c.a.o.b.velocityAtPoint(A) : { x: 0, z: 0 }, out = ((v0.x - av.x) * n.x + (v0.z - av.z) * n.z) / h; if (out > 0) p.b.setLinvel({ x: v0.x - n.x / h * out, y: v0.y, z: v0.z - n.z / h * out }, true); if (L > c.len + 6) { p.hook = null; return; }
     const f = HAUL * (pull ? 1 : 0.8); p.haul = true; c.tension = f; if (c.a.tree) { const tr = c.a.tree; this.loadTree(tr, n.x * f, n.z * f, c.a.h, p); if (pull) { const all = this.cables.filter(k => k.a.tree === tr && k.p?.haul).length, need = Math.max(1, Math.ceil(this.holdOf(tr)[0] / (f * c.a.h * h) - 0.05)); this.progress(p, need > 12 ? `${this.treeName(tr)}: too strong to pull by hand. Notch it with an axe first` : `${this.treeName(tr)}: ${all} pulling, needs about ${need}`, all / need); } return; }
-    const o = c.a.o, v = o.b.velocityAtPoint(A); if (v.x * n.x + v.z * n.z < 1.8) { o.b.applyImpulseAtPoint({ x: n.x * f * DT, y: (Math.max(0, n.y) * f + (o.kind ? Math.min(f * 0.8, o.b.mass() * 3) : 0)) * DT, z: n.z * f * DT }, A, true); }
+    const o = c.a.o, v = o.b.velocityAtPoint(A); if (o.fx?.size && this.strain(o, f)) return; if (v.x * n.x + v.z * n.z < 1.8) { o.b.applyImpulseAtPoint({ x: n.x * f * DT, y: (Math.max(0, n.y) * f + (o.kind ? Math.min(f * 0.8, o.b.mass() * 3) : 0)) * DT, z: n.z * f * DT }, A, true); }
   },
 };

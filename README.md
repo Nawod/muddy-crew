@@ -23,11 +23,13 @@ One hand on the mouse, the other around W A S D. W A S D only drives; every join
 | Dig automatically, or brake | Space |
 | Turn the backhoe seat | V |
 
+On foot, carrying or building: the see-through copy shows where the thing will land (green fits, red does not). Left click places, the wheel turns it, R tips it over, right click throws, G puts it down, and holding Shift while standing still places freely. R near a pallet opens building supplies: sandbag, plank, post, beam, plywood, steel sheet, concrete block, crate, barrel. Z fills sandbags from the ground, N is hammer and nails, C is cement. The pry bar takes things apart again.
+
 On foot: left click uses the tool, wheel or 1 to 0 and - = [ ] changes it, right click throws dirt or pulls a rope, F gets in, rides along or talks, X hooks a cable, V emotes. Everywhere: B microphone, Enter chat, M map, Tab yard menu. Keys can be changed in Settings. Phones get two sticks and buttons (`?touch` forces them).
 
 - `shared/` machine sizes, joints and arm kinematics used by both sides; `nature.js` holds the strength of every tree and stone (tune cutting times there)
-- `server/terrain.js` ground layers and world layout, `water.js` flood solver (own thread), `world.js` machines and bodies, `room.js` storm job and networking (each player only gets terrain, water and moving things near them), `woods.js` trees, cutting, ropes and chains, `npcs.js` townspeople, `jobs.js` their jobs
-- `client/` Three.js renderer: `controls.js` levers and keys, `people.js` characters, `town.js` buildings and props, `models.js` machines, `flora.js` plants, `audio.js` synthesised sound
+- `server/terrain.js` ground layers and world layout, `water.js` flood solver (own thread), `world.js` machines and bodies, `room.js` storm job and networking (each player only gets terrain, water and moving things near them), `woods.js` trees, cutting, ropes and chains, `build.js` aiming, placing, nails and cement, `npcs.js` townspeople, `jobs.js` their jobs
+- `client/` Three.js renderer: `controls.js` levers and keys, `people.js` characters, `town.js` buildings and props, `models.js` machines, `flora.js` plants, `audio.js` synthesised sound, `aim.js` the crosshair, placing ghost and cut marks
   `lobby.js` rooms, `voice.js` browser-to-browser audio, `tools.js` hand tools, `bark.js` cuts, stumps and logs, `touch.js` phone controls, `guide.js` training, `settings.js` quality levels, `progress.js` levels and badges
 - `assets-src/` asset download and tree-card scripts; `crew.py` builds the characters: `blender -b -P assets-src/crew.py -- client/public/models/crew.glb lineup.png`. Textures, skies and plants: Poly Haven, CC0
 - Env: `PORT` (3070), `MAX_ROOMS` (3), `HTTPS_PORT` (PORT + 373), `HTTPS=0` turns the secure address off, `STUN` (empty)

@@ -22,7 +22,7 @@ let spare = null; const prepare = () => { if (!spare && rooms.size < MAX_ROOMS &
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', newCode = () => { for (;;) { const c = Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); if (!rooms.has(c)) return c; } };
 wss.on('connection', (ws, q) => {
   ws.on('error', () => {}); const u = new URL(q.url, 'http://x').searchParams, no = (m, x) => { ws.send(JSON.stringify({ t: 'full', m, ...x })); ws.close(); }, name = (u.get('name') || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 16) || 'Worker', token = (u.get('tok') || '').replace(/[^\w-]/g, '').slice(0, 40), look = (u.get('look') || '').split('.').map(Number);
-  let code = (u.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), r = rooms.get(code);
+  let code = (u.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), r = rooms.get(code); for (const [k, x] of rooms) if (x.broken) { rooms.delete(k); if (x === r) r = undefined; }
   if (u.get('act') === 'host') {
     if (rooms.size >= MAX_ROOMS) { const idle = [...rooms.values()].find(x => !x.clients.size); if (!idle) return no(`This server is already running ${MAX_ROOMS} games. Join one, or try again later.`); idle.close(); rooms.delete(idle.code); }
     code = newCode(); r = spare || new Room(code); spare = null; r.code = code; r.setup({ title: u.get('title') || `${name}'s crew`, pub: u.get('pub') === '1' }); r.emptySince = Date.now(); rooms.set(code, r); console.log('room', code);

@@ -44,3 +44,12 @@ The world is never reset by the job, so free play continues.
 - Rope (people), chain and winch cable differ in strength; the rope snaps where the chain holds. One person cannot pull a pine down, five can.
 - Digging by hand has stages: firm ground is loosened first, then lifted, then thrown. Solid rock comes off in layers (pickaxe, rock breaker, new rock hammer machine, blasting), and the rubble can be scooped, so a whole hill can go.
 - New tools: crosscut saw (much faster with two), pry bar, rope, chain.
+
+## v0.5 (2026-12-23)
+- User feedback: the phone version lagged and looked blurry; aim mark, placing with a preview, sandbag dams, building with nails and cement, machines that get stuck and can be towed.
+- Aiming: the client sends its view ray, the server alone decides what is aimed at and sends back one small answer per player. The ghost is that answer, so what you see is what you get. Pieces line up with their neighbours; if the nearest place is taken the next free one is offered.
+- Building: a nail or mortar link joins two bodies and is judged by the load on it. Nails hold at once, cement gains strength as it sets. At most 320 supplied pieces per world.
+- Water leaks through each kind of thing by its own amount: sandbags barely, crates a lot, cemented joints not at all.
+- Mud: wet loose soil lets wheels sink; past a point they only spin. Towing, digging or planks get the machine out.
+- Speed: the phone's processor was the slow part, not its graphics chip. Machine paint is one shared material (colour, roughness and dirt on the vertices), loose props are drawn per kind, hidden things are not updated. The old quality control lowered sharpness even when that did not help; it now checks, and draws fewer things instead.
+- Phone picture: smoothed edges, full-size ground textures, sharper starting size; the ground shader only looks up the kinds of ground that show.

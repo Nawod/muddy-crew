@@ -1,15 +1,22 @@
 import * as THREE from 'three';
 import { N, DX, SIZE, TILE, NT, H_SCALE, L_SCALE, COARSE, decDepth } from '../shared/config.js';
 const W2 = N / 2, WT = TILE / 2, CH = 64, NC = N / CH; // draw chunks: 64 cells = 32 m
-export const uni = { uGround: { value: null }, uWater: { value: null }, uWet: { value: 0 }, uTime: { value: 0 }, uSky: { value: new THREE.Color(0.6, 0.7, 0.8) }, uSun: { value: new THREE.Vector3(0.4, 0.7, 0.3) }, uSunC: { value: new THREE.Color(1, 0.95, 0.85) }, uMud: { value: 0 }, uCam: { value: new THREE.Vector3() } };
+export const uni = { uGround: { value: null }, uWater: { value: null }, uWet: { value: 0 }, uTime: { value: 0 }, uSky: { value: new THREE.Color(0.6, 0.7, 0.8) }, uSun: { value: new THREE.Vector3(0.4, 0.7, 0.3) }, uSunC: { value: new THREE.Color(1, 0.95, 0.85) }, uMud: { value: 0 }, uNoise: { value: null }, uCam: { value: new THREE.Vector3() } };
 export const SAMPLE = `
 uniform sampler2D uGround; uniform sampler2D uWater; uniform float uWet; uniform float uTime;
 float groundAt(vec2 xz){ return texture2D(uGround,(xz/${DX.toFixed(1)}+.5)/${N}.).r; }`;
-import { TIER } from './settings.js';
+import { TIER, ROOMY } from './settings.js';
 const HASH = `float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
-float fbm2(vec2 p){return vn(p)*.5+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.2;}`, CHEAP = TIER ? '' : '#define CHEAP\n';
+${TIER > 1 ? 'float fbm2(vec2 p){return vn(p)*.5+vn(p*2.1+7.)*.3+vn(p*4.3+3.)*.2;}' : 'uniform mediump sampler2D uNoise; float fbm2(vec2 p){return texture2D(uNoise,p/64.).r;}'}`, CHEAP = TIER ? '' : '#define CHEAP\n';
 
+// the same soft noise the desktop works out for every pixel, baked once into a repeating picture
+function noiseTex(S = 512, P = 64) {
+  let s = 9; const R = () => (s = (s * 16807) % 2147483647) / 2147483647, oct = [1, 2, 4].map(f => ({ n: P * f, g: Float32Array.from({ length: (P * f) ** 2 }, R) })), out = new Uint8Array(S * S * 4), e = f => f * f * (3 - 2 * f);
+  const at = ({ n, g }, x, y) => { const u = x * n, v = y * n, i = u | 0, j = v | 0, a = e(u - i), b = e(v - j), G = (p, q) => g[(q % n) * n + p % n]; return (G(i, j) * (1 - a) + G(i + 1, j) * a) * (1 - b) + (G(i, j + 1) * (1 - a) + G(i + 1, j + 1) * a) * b; };
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) out[(j * S + i) * 4] = 255 * (at(oct[0], i / S, j / S) * 0.5 + at(oct[1], i / S, j / S) * 0.3 + at(oct[2], i / S, j / S) * 0.2);
+  const t = new THREE.DataTexture(out, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
 function chunkGeo(seg) { // unit square with a skirt; y = 1 marks skirt vertices
   const p = [], ix = [], n = seg + 3; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = Math.min(seg, Math.max(0, i - 1)), b = Math.min(seg, Math.max(0, j - 1)); p.push(a / seg, i === 0 || j === 0 || i === n - 1 || j === n - 1 ? 1 : 0, b / seg); }
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; ix.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
@@ -20,7 +27,7 @@ const loadImg = src => new Promise((r, e) => { const i = new Image(); i.onload =
 async function arrayTex(list, srgb, size, alpha) {
   const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d', { willReadFrequently: true }), out = new Uint8Array(size * size * 4 * list.length);
   for (let i = 0; i < list.length; i++) { x.drawImage(await loadImg(list[i]), 0, 0, size, size); const d = x.getImageData(0, 0, size, size).data; if (alpha) { x.drawImage(await loadImg(alpha[i]), 0, 0, size, size); const a = x.getImageData(0, 0, size, size).data; for (let k = 3; k < d.length; k += 4) d[k] = a[k - 3]; } out.set(d, i * size * size * 4); }
-  const t = new THREE.DataArrayTexture(out, size, size, list.length); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = TIER ? 8 : 2; t.needsUpdate = true; return t;
+  const t = new THREE.DataArrayTexture(out, size, size, list.length); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = TIER ? 8 : 4; t.needsUpdate = true; return t;
 }
 
 export class Land {
@@ -32,8 +39,8 @@ export class Land {
     uni.uWater.value = this.wt = tex(this.w, W2);
   }
   async load(low) {
-    const T = ['leafy_grass', 'brown_mud_dry', 'brown_mud_rocks_01', 'rock_face_03', 'gravelly_sand'], u = (t, s) => `./tex/${t}_${s}.webp`, S = low ? 512 : 1024;
-    const [diff, nor] = await Promise.all([arrayTex(T.map(t => u(t, 'diff')), true, S, T.map(t => u(t, 'rough'))), arrayTex(T.map(t => u(t, 'nor')), false, S)]); this.build(diff, nor, low);
+    const T = ['leafy_grass', 'brown_mud_dry', 'brown_mud_rocks_01', 'rock_face_03', 'gravelly_sand'], u = (t, s) => `./tex/${t}_${s}.webp`, S = ROOMY ? 1024 : 512; if (TIER < 2) uni.uNoise.value = noiseTex();
+    const [diff, nor] = await Promise.all([arrayTex(T.map(t => u(t, 'diff')), true, S, T.map(t => u(t, 'rough'))), arrayTex(T.map(t => u(t, 'nor')), false, low ? 512 : 1024)]); this.build(diff, nor, low);
   }
   build(diff, nor, low) {
     const m = new THREE.MeshStandardMaterial({ roughness: 1 }); m.onBeforeCompile = s => {
@@ -42,9 +49,6 @@ export class Land {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW; ${SAMPLE} ${HASH} uniform mediump sampler2DArray uDiff; uniform mediump sampler2DArray uNor; vec3 gN; float gR; vec3 tN;
         ${CHEAP}
         vec4 lay(float l,vec2 uv,float far){
-        #ifdef CHEAP
-        return texture(uDiff,vec3(uv,l));
-        #endif
         vec4 a=texture(uDiff,vec3(uv,l)); vec4 b=texture(uDiff,vec3(uv*.23+.37,l)); return mix(a,b,far); }`)
         .replace('#include <map_fragment>', `
         vec2 uvG=(vW.xz/${DX.toFixed(1)}+.5)/${N}.; float e=1./${N}.; vec4 gd=texture2D(uGround,uvG);
@@ -53,7 +57,16 @@ export class Land {
         float n1=fbm2(vW.xz*.13), n2=fbm2(vW.xz*.9+3.), macro=fbm2(vW.xz*.021+9.);
         float loose=smoothstep(.015,.07,gd.g+(n2-.5)*.03), cut=smoothstep(.35,.65,gd.a+(n2-.5)*.4), road=smoothstep(.25,.75,gd.b+(n2-.5)*.7), rock=max(smoothstep(.27,.42,slope+(n1-.5)*.16)*(1.-loose),smoothstep(1.25,1.7,gd.a));
         float bare=smoothstep(.56,.74,n1+slope*.9)*.75; vec2 uv=vW.xz*.42;
-        vec4 cg=lay(0.,uv,far), cd=lay(1.,uv*.8,far), cl=lay(2.,uv*.7,far), cr=lay(4.,uv*.7,far); vec2 ruv=abs(gN.x)>abs(gN.z)?vW.zy*.17:vW.xy*.17; vec4 ck=lay(3.,ruv,far);
+        vec2 ruv=abs(gN.x)>abs(gN.z)?vW.zy*.17:vW.xy*.17;
+        #ifdef CHEAP
+        vec2 gx=dFdx(uv), gy=dFdy(uv), rx=dFdx(vW.xz+vW.yy)*.12, ry=dFdy(vW.xz+vW.yy)*.12; vec4 cg=vec4(.3),cd=cg,cl=cg,cr=cg,ck=cg; float wd=max(bare,cut), wr=road*(1.-cut); // phones only look up the ground kinds that show
+        if((1.-wd)*(1.-wr)*(1.-rock)*(1.-loose)>.01){cg=textureGrad(uDiff,vec3(uv,0.),gx,gy); if(far>.02)cg=mix(cg,textureGrad(uDiff,vec3(uv*.23+.37,0.),gx*.23,gy*.23),far);}
+        if(wd*(1.-wr)*(1.-rock)*(1.-loose)>.01)cd=textureGrad(uDiff,vec3(uv*.8,1.),gx*.8,gy*.8); if(wr*(1.-rock)*(1.-loose)>.01)cr=textureGrad(uDiff,vec3(uv*.7,4.),gx*.7,gy*.7); if(loose>.01)cl=textureGrad(uDiff,vec3(uv*.7,2.),gx*.7,gy*.7);
+        if(rock*(1.-loose)>.01){ck=textureGrad(uDiff,vec3(ruv,3.),rx,ry); if(far>.02)ck=mix(ck,textureGrad(uDiff,vec3(ruv*.23+.37,3.),rx*.23,ry*.23),far);}
+        #else
+        vec4 cg=lay(0.,uv,far), cd=lay(1.,uv*.8,far), cl=lay(2.,uv*.7,far), cr=lay(4.,uv*.7,far), ck=lay(3.,ruv,far);
+        #endif
+        
         cg.rgb*=mix(vec3(.36,.56,.22),vec3(.62,.70,.33),smoothstep(.3,.7,macro)); cd.rgb*=.72; cr.rgb*=.68; cl.rgb=mix(cl.rgb,cl.rgb*vec3(1.6,1.2,.88),.8); ck.rgb=mix(ck.rgb,vec3(dot(ck.rgb,vec3(.33))),.55)*vec3(.98,1.,1.);
         vec4 c=mix(cg,cd,max(bare,cut)); float layer=max(bare,cut)>.5?1.:0.;
         c=mix(c,cr,road*(1.-cut)); if(road*(1.-cut)>.5)layer=4.; c=mix(c,ck,rock); if(rock>.5)layer=3.; c=mix(c,cl,loose); if(loose>.5)layer=2.;
@@ -104,8 +117,8 @@ export class Land {
     for (let j = j0; j < j0 + WT; j++) for (let k = k0; k < k0 + WT; k++) { const i = j * W2 + k, y = G(i); let s; if (d[i] > 0.012) { s = y + d[i]; any = 1; } else { let c = 0, m = 0; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const jj = j + a, kk = k + b; if (jj < 0 || kk < 0 || jj >= W2 || kk >= W2) continue; const o = jj * W2 + kk; if (d[o] > 0.012) { m += G(o) + d[o]; c++; } } s = c ? Math.min(y - 0.03, m / c) : y - 0.4; } w[i * 4] = s; w[i * 4 + 1] = d[i]; }
     this.wetT[t] = any; if (any) for (let j = Math.max(1, j0); j < Math.min(W2 - 1, j0 + WT); j++) for (let k = Math.max(1, k0); k < Math.min(W2 - 1, k0 + WT); k++) { const i = j * W2 + k; if (d[i] <= 0.012) { w[i * 4 + 2] *= 0.9; w[i * 4 + 3] *= 0.9; continue; } const s = w[i * 4], S = (o) => d[o] > 0.012 ? w[o * 4] : s, gx = (S(i - 1) - S(i + 1)) / 2, gz = (S(i - W2) - S(i + W2)) / 2, m = Math.hypot(gx, gz) || 1e-6, v = Math.min(3, Math.sqrt(m) * Math.min(1, d[i] * 2) ** 0.6 * 9); w[i * 4 + 2] += (gx / m * v - w[i * 4 + 2]) * 0.2; w[i * 4 + 3] += (gz / m * v - w[i * 4 + 3]) * 0.2; }
   }
-  tick() { // about 20 Hz: ease towards the server's water
-    let up = 0; for (let t = 0; t < NT * NT; t++) { if (!this.busy[t]) continue; let mv = 0; const k0 = (t % NT) * WT, j0 = (t / NT | 0) * WT; for (let j = j0; j < j0 + WT; j++) for (let k = k0; k < k0 + WT; k++) { const i = j * W2 + k, e = this.goal[i] - this.depth[i]; if (e > 0.002 || e < -0.002) { this.depth[i] += e * 0.3; mv = 1; } else this.depth[i] = this.goal[i]; } this.surface(t); up = 1; if (!mv) this.busy[t] = 0; } if (up) this.wt.needsUpdate = true;
+  tick() { // about 20 Hz (10 on phones): ease towards the server's water
+    if (!TIER && (this.odd = !this.odd)) return; const ease = TIER ? 0.3 : 0.5; let up = 0; for (let t = 0; t < NT * NT; t++) { if (!this.busy[t]) continue; let mv = 0; const k0 = (t % NT) * WT, j0 = (t / NT | 0) * WT; for (let j = j0; j < j0 + WT; j++) for (let k = k0; k < k0 + WT; k++) { const i = j * W2 + k, e = this.goal[i] - this.depth[i]; if (e > 0.002 || e < -0.002) { this.depth[i] += e * ease; mv = 1; } else this.depth[i] = this.goal[i]; } this.surface(t); up = 1; if (!mv) this.busy[t] = 0; } if (up) this.wt.needsUpdate = true;
   }
   heightAt(x, z) { const u = Math.min(N - 1.01, Math.max(0, x / DX)), v = Math.min(N - 1.01, Math.max(0, z / DX)), k = u | 0, j = v | 0, a = u - k, b = v - j, i = (j * N + k) * 4, g = this.g; return (g[i] * (1 - a) + g[i + 4] * a) * (1 - b) + (g[i + N * 4] * (1 - a) + g[i + N * 4 + 4] * a) * b; }
   waterAt(x, z) { const i = Math.min(W2 - 1, Math.max(0, Math.round(z))) * W2 + Math.min(W2 - 1, Math.max(0, Math.round(x))); return { d: this.depth[i], y: this.w[i * 4], v: Math.hypot(this.w[i * 4 + 2], this.w[i * 4 + 3]) }; }
