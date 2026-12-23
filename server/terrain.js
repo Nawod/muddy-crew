@@ -53,7 +53,7 @@ export class Terrain {
       [[this.depot.x + 1, 322], bEnd(1)], [bEnd(-1), [bEnd(-1)[0] - 8, 322], [this.farm.x + 14, 338], [this.farm.x + 6, 352]], [[bEnd(-1)[0] - 8, 322], [this.mill.x - 2, 296], [this.mill.x, 276]],
     ];
     this.roadD = new Float32Array(N * N).fill(99);
-    for (const line of this.roads) for (let s = 0; s < line.length - 1; s++) {
+    const bench = line => { for (let s = 0; s < line.length - 1; s++) {
       const [a, b] = [line[s], line[s + 1]], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const ya = this.heightAt(...a), yb = this.heightAt(...b), src = h.slice();
       const x0 = Math.max(0, (Math.min(a[0], b[0]) - 10) / DX | 0), x1 = Math.min(N - 1, (Math.max(a[0], b[0]) + 10) / DX | 0);
@@ -63,7 +63,8 @@ export class Terrain {
         const d = Math.hypot(x - a[0] - (b[0] - a[0]) * u, z - a[1] - (b[1] - a[1]) * u), i = j * N + k;
         h[i] = lerp(src[i], lerp(ya, yb, u), 1 - smooth(3, 9, d)); this.roadD[i] = Math.min(this.roadD[i], d);
       }
-    }
+    } };
+    this.roads.forEach(bench);
     this.houses = [];
     for (let r = 0; r < 7; r++) for (const s of [-1, 1]) {
       const x = t.x + s * 13 + (s > 0 ? 4 : 0) + (hash(r, s + 5) - 0.5) * 4, z = 352 + r * 13;
@@ -78,6 +79,7 @@ export class Terrain {
     for (let q = 0; q < 9; q++) put('pole', t.x + 5.2 + (q < 2 ? 3 - q : 0), 340 + q * 12.5); for (let q = 0; q < 6; q++) put('lamp', t.x - 4.6, 349 + q * 16, Math.PI / 2);
     put('sign', dp.x + 6, 312, Math.PI); put('sign', bEnd(1)[0] + 3, bEnd(1)[1] + 5, Math.PI / 2);
     let rx = t.x + 50; while (rx < 490 && this.heightAt(rx, 386) < this.heightAt(t.x, 386) + 7) rx += 1; this.refuge = { x: rx, z: 386 }; flat(rx, 386, this.heightAt(rx, 386), 7, 5); put('tent', rx + 3, 381, 0.4); put('tent', rx + 4, 391, -0.5); put('campfire', rx, 386);
+    const up = [[t.x + 44, 386], [rx - 6, 386]]; this.roads.push(up); bench(up); // the way up: walkable, and wide enough for a machine
     for (let j = 0, i = 0; j < N; j++) for (let k = 0; k < N; k++, i++) {
       const x = k * DX, z = j * DX, d = Math.abs(x - riverX(z));
       const sx = h[j * N + Math.min(N - 1, k + 1)] - h[j * N + Math.max(0, k - 1)], sz = h[Math.min(N - 1, j + 1) * N + k] - h[Math.max(0, j - 1) * N + k];
@@ -85,6 +87,7 @@ export class Terrain {
       rock[i] = h[i] - (d < CHANNEL ? 0.12 : lerp(5, 0.8, smooth(0.35, 0.8, slope)) * smooth(CHANNEL - 1, CHANNEL + 4, d) - 0.12 * (d < CHANNEL + 1));
       if (rock[i] > h[i]) rock[i] = h[i];
     }
+    this.rock0 = rock.slice();
     return this;
   }
   each(cx, cz, r, fn) {

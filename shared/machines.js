@@ -37,6 +37,11 @@ export const MACHINES = {
     wheels: track(1.3, 0.45, [-1.7, -0.6, 0.6, 1.7]), speed: 3, turn: 1.9, force: 210e3, cap: 0, width: 1.6,
     joints: { swing: [0, -1e9, 1e9, 0.95], boom: [40 * D, -40 * D, 65 * D, 0.5], stick: [90 * D, 25 * D, 150 * D, 0.75], claw: [1, 0, 1, 1.4], spin: [0, -1e9, 1e9, 1.3] },
   },
+  hammer: {
+    name: 'Rock hammer', kind: 'track', mass: 26500, half: [1.55, 0.55, 2.1], comY: -0.4, rideY: 0.95,
+    wheels: track(1.3, 0.45, [-1.7, -0.6, 0.6, 1.7]), speed: 2.6, turn: 1.9, force: 210e3, cap: 0, width: 1.6,
+    joints: { swing: [0, -1e9, 1e9, 0.95], boom: [35 * D, -48 * D, 62 * D, 0.5], stick: [105 * D, 35 * D, 150 * D, 0.75], bucket: [20 * D, -30 * D, 110 * D, 1.2], hit: [0, 0, 1, 7] },
+  },
   roller: {
     name: 'Compactor', kind: 'wheel', mass: 12000, half: [0.95, 0.5, 2.2], comY: -0.35, rideY: 1.1,
     wheels: [[-0.75, 1.55, 0.7, 1], [0, 1.55, 0.7, 1], [0.75, 1.55, 0.7, 1], [-0.8, -1.35, 0.7], [0.8, -1.35, 0.7]].map(([x, z, r, drum]) => ({ x, z, r, drum, side: Math.sign(x), steer: z > 0 ? 0.42 : -0.3, drive: 1 })),
@@ -50,7 +55,8 @@ export const JOINT_NAMES = Object.fromEntries(Object.entries(MACHINES).map(([k, 
 export const EXC = { pivotY: 0.55, z0: 0.55, y0: 1.0, boom: 5.6, stick: 2.9, bucket: 1.45, oz: 0, yaw: 0 };
 export const BHO = { pivotY: -0.1, z0: 0.3, y0: 0.3, boom: 2.8, stick: 2.1, bucket: 0.85, oz: -2.3, yaw: Math.PI };
 export const CLAW = 1.05; // the log claw hangs this far under the end of the arm
-export const HOE = { excavator: EXC, grabber: EXC, backhoe: BHO };
+export const HMR = { ...EXC, bucket: 2.0 }; // to the point of the hammer
+export const HOE = { excavator: EXC, grabber: EXC, hammer: HMR, backhoe: BHO };
 export function excavatorFK(j, E = EXC) {
   const { pivotY, z0, y0, boom, stick, bucket } = E;
   const a1 = j.boom, a2 = a1 - j.stick, a3 = a2 - (j.bucket ?? 0), yaw = E.yaw + j.swing;

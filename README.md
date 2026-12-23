@@ -1,29 +1,35 @@
 # Muddy Crew
-Browser co-op heavy-machinery sandbox, 1-4 players. Dig, dam, divert or wall off a real flowing river before the storm reaches the town.
+Browser co-op heavy-machinery sandbox, 1-8 players, voice and chat, desktop and phone. Dig, dam, divert or wall off a real flowing river before the storm reaches the town.
 
     npm install
     npm run play      # builds, then serves http://localhost:3070
 
-Friends on the same network open the "same network" address the server prints and use the same crew code.
-`npm test` runs the simulation, machine, storm, townspeople and multiplayer checks (about a minute; the flood tests simulate minutes of water).
+Host a game, then share the code, the link or the QR code. Games set to open are listed on the first screen and need no code. Anyone can join after the game has started.
+Friends on the same network use the addresses the server prints. Microphones only work on `localhost` or https, so voice needs the https address; its home-made certificate shows a browser warning the first time.
+Playing over the internet needs a host that people can reach, and `STUN` set for voice.
+`npm test` runs the simulation, machine, tool, storm, townspeople and multiplayer checks (a bit over a minute; the flood tests simulate minutes of water).
 
 ## Controls
-WASD only drives. Every arm joint is its own lever with its own two keys, shown on screen; hold Alt to click the levers.
+One hand on the mouse, the other around W A S D. W A S D only drives; every joint has its own two inputs, shown on screen.
 
-| Lever | Keys |
+| In a machine | Input |
 |---|---|
-| Turn arm, angle dozer blade | Left / Right (or Q / E) |
-| Lift arm, blade, truck bed, compactor vibration | Up / Down |
-| Reach out / pull in, ripper | I / K |
-| Bucket or claw | J scoop or close, L empty or open |
-| Twist claw | U / O |
+| Turn arm, angle dozer blade | Q / E |
+| Lift arm, blade, truck bed | R up / C down |
+| Extend arm, ripper | Mouse wheel (or X / Z) |
+| Bucket or claw | Left click scoops or closes, right click empties or opens |
+| Twist claw | 3 / 4 |
+| Bucket follows the mouse | Hold Shift |
+| Dig automatically, or brake | Space |
+| Turn the backhoe seat | V |
 
-Hold right mouse and move it: the arm follows the hand, wheel reaches out and in. Space digs automatically (excavator, backhoe) or brakes. V turns the backhoe seat. All keys can be changed in the Yard menu (Tab). Controller: hold the left trigger and both sticks work the arm.
+On foot: left click uses the tool, wheel or 1 to 0 and - = [ ] changes it, right click throws dirt or pulls a rope, F gets in, rides along or talks, X hooks a cable, V emotes. Everywhere: B microphone, Enter chat, M map, Tab yard menu. Keys can be changed in Settings. Phones get two sticks and buttons (`?touch` forces them).
 
-- `shared/` machine sizes, joints and arm kinematics used by both sides
-- `server/terrain.js` ground layers and world layout, `water.js` flood solver (own thread), `world.js` machines and bodies, `room.js` storm job and networking (each player only gets terrain, water and moving things near them), `npcs.js` townspeople, `jobs.js` their jobs
+- `shared/` machine sizes, joints and arm kinematics used by both sides; `nature.js` holds the strength of every tree and stone (tune cutting times there)
+- `server/terrain.js` ground layers and world layout, `water.js` flood solver (own thread), `world.js` machines and bodies, `room.js` storm job and networking (each player only gets terrain, water and moving things near them), `woods.js` trees, cutting, ropes and chains, `npcs.js` townspeople, `jobs.js` their jobs
 - `client/` Three.js renderer: `controls.js` levers and keys, `people.js` characters, `town.js` buildings and props, `models.js` machines, `flora.js` plants, `audio.js` synthesised sound
+  `lobby.js` rooms, `voice.js` browser-to-browser audio, `tools.js` hand tools, `bark.js` cuts, stumps and logs, `touch.js` phone controls, `guide.js` training, `settings.js` quality levels, `progress.js` levels and badges
 - `assets-src/` asset download and tree-card scripts; `crew.py` builds the characters: `blender -b -P assets-src/crew.py -- client/public/models/crew.glb lineup.png`. Textures, skies and plants: Poly Haven, CC0
-- Env: `PORT` (3070), `MAX_ROOMS` (3)
+- Env: `PORT` (3070), `MAX_ROOMS` (3), `HTTPS_PORT` (PORT + 373), `HTTPS=0` turns the secure address off, `STUN` (empty)
 
 Worlds live in memory: they are lost when the server stops, or 30 minutes after the last player leaves.

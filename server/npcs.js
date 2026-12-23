@@ -1,4 +1,5 @@
 // Townspeople. They use the same bodies and movement as players, so they can be shoved, swept off or knocked over.
+import RAPIER from '@dimforge/rapier3d-compat';
 import { riverX } from './terrain.js'; import { BRIDGE } from '../shared/structures.js';
 const pick = (a, r = Math.random) => a[Math.floor(r() * a.length)], hyp = Math.hypot;
 export const NPCS = [ // look: which character design; home: house number or place
@@ -24,6 +25,7 @@ export class Town {
   send(p, k, run = false) { const a = this.places[p.at] || this.places[p.home], b = this.places[k]; if (!a?.via || !b?.via) return; p.path = [...[...a.via].reverse(), this.road(a.zr), this.road(b.zr), ...b.via, { x: b.x + (Math.random() - 0.5) * 3, z: b.z + (Math.random() - 0.5) * 3 }]; p.at = k; p.run = run; p.wait = 6 + Math.random() * 22; }
   honk(x, z) { for (const p of this.w.npcs) { const t = p.b.translation(); if (hyp(t.x - x, t.z - z) < 16 && !p.down) { p.scare = 0.8; p.in.jump = true; p.hop = 0.12; if (Math.random() < 0.6) this.talk(p, SAY.horn); } } }
   storm(on, dry = 0, all = 14) { for (const p of this.w.npcs) if (!p.local) { if (on) { this.send(p, 'refuge', true); if (Math.random() < 0.4) this.talk(p, SAY.storm); } else { p.wait = 4 + Math.random() * 12; p.cheer = dry >= all - 3 ? 7 : 0; if (Math.random() < 0.6) this.talk(p, dry >= all - 3 ? SAY.safe : SAY.bad); } } this.away = on; }
+  blocked(p, t, x, z) { for (const y of [-0.45, 0.3]) for (const s of [-0.28, 0.28]) { const h = this.w.P.castRay(new RAPIER.Ray({ x: t.x + z * s, y: t.y + y, z: t.z - x * s }, { x, y: 0, z }), 1, true, undefined, undefined, undefined, p.b); if (h && t.y + y > this.w.T.heightAt(t.x + z * s + x * h.timeOfImpact, t.z - x * s + z * h.timeOfImpact) + 0.12) return true; } return false; }
   step() { // 10 times a second; the bodies themselves move at full rate
     const w = this.w, dt = 0.1;
     for (const p of w.npcs) {
@@ -34,8 +36,11 @@ export class Town {
       for (const v of w.vehicles) { const s = Math.abs(v.spd || 0), a = v.b.translation(), dx = t.x - a.x, dz = t.z - a.z, d = hyp(dx, dz); if (s < 0.6 || d > 5 + s * 1.4) continue; const u = v.b.linvel(), l = hyp(u.x, u.z) || 1, along = (dx * u.x + dz * u.z) / l; if (along < -1) continue; const c = (dx * u.z - dz * u.x) / l; if (Math.abs(c) > 3.4) continue; const sd = c >= 0 ? 1 : -1; gx = u.z / l * sd; gz = -u.x / l * sd; go = true; i.run = true; p.scare = 0.6; this.talk(p, SAY.dodge, 7); break; }
       if (!go && p.scare > 0) p.scare -= dt;
       if (!go && p.path.length) {
-        const g = p.path[0], d = hyp(g.x - t.x, g.z - t.z); if (d < 0.9) { p.path.shift(); p.stuck = 0; } else { gx = (g.x - t.x) / d; gz = (g.z - t.z) / d; go = true; i.run = !!p.run; }
-        const m = hyp(t.x - (p.lx ?? t.x), t.z - (p.lz ?? t.z)); p.stuck = m < 0.06 ? p.stuck + dt : Math.max(0, p.stuck - dt); if (p.stuck > 0.6) { i.jump = Math.random() < 0.3; p.hop = 0.1; const a = p.stuck % 3 < 1.5 ? 1 : -1; [gx, gz] = [gx * 0.3 + gz * a, gz * 0.3 - gx * a]; } if (p.stuck > 9 && p.path.length > 1) { p.path.shift(); p.stuck = 0; }
+        const g = p.path[0], d = hyp(g.x - t.x, g.z - t.z); if (d < (p.path.length > 1 ? 1.8 : 0.9)) { p.path.shift(); p.stuck = p.sideT = p.sideN = 0; } else { gx = (g.x - t.x) / d; gz = (g.z - t.z) / d; go = true; i.run = !!p.run; }
+        const m = hyp(t.x - (p.lx ?? t.x), t.z - (p.lz ?? t.z)); p.stuck = m < 0.06 ? p.stuck + dt : Math.max(0, p.stuck - dt); if (p.stuck > 0.5 || p.sideT > 0) { // blocked by a thing: walk along it, further each time, first one way, then the other. Blocked by a slope: keep climbing
+          const wall = this.blocked(p, t, gx, gz); if (p.sideT > 0) { p.sideT -= dt; if (!wall) p.sideT = Math.min(p.sideT, 0.35); } else if (wall) { p.side = -(p.side || (Math.random() < 0.5 ? 1 : -1)); p.sideT = p.sideN = Math.min(9, (p.sideN || 1.2) * 1.6); p.stuck = 0; } else { i.jump = Math.random() < 0.3; p.hop = 0.1; if (p.stuck > 3) [gx, gz] = [gx + gz * Math.sin(w.time), gz - gx * Math.sin(w.time)]; }
+          if (p.sideT > 0) { const f = p.sideN > 4 && p.sideT > p.sideN * 0.75 ? -1.2 : 0.15; [gx, gz] = [gx * f + gz * p.side, gz * f - gx * p.side]; } }
+        if (p.stuck > 9 && p.path.length > 1) { p.path.shift(); p.stuck = 0; }
       } else if (!go) {
         p.stuck = 0; p.wait -= dt; if (near && nd < 4) { i.yaw = Math.atan2(near.x - t.x, near.z - t.z); p.yaw += Math.atan2(Math.sin(i.yaw - p.yaw), Math.cos(i.yaw - p.yaw)) * 0.3; if (!p.met && !p.npc.job) { p.met = true; this.talk(p, SAY.chat, 8); } p.wait = Math.max(p.wait, 1); } else if (nd > 12) p.met = false;
         if (p.wait <= 0 && !this.away) { if (p.local || p.npc.job) { const h = this.places[p.home], a = Math.random() * 6.28; p.path = [{ x: h.x + Math.sin(a) * 2.4, z: h.z + Math.cos(a) * 2.4 }]; p.run = false; p.wait = 8 + Math.random() * 16; if (p.at === 'refuge') this.send(p, p.home); } else this.send(p, Math.random() < 0.35 && p.at !== p.home ? p.home : pick(['square', 'shop', 'chapel', 'gate', 'bridge', 'h' + Math.floor(Math.random() * 14)])); }

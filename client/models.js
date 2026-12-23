@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { MACHINES, EXC, BHO, LDR, BLD, CLAW, BED, BLADE, excavatorFK, loaderFK } from '../shared/machines.js';
-const TL = new THREE.TextureLoader();
-export const tex = (n, srgb = true, rx = 1, ry = rx) => { const t = TL.load(`./tex/${n}`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+import { MACHINES, EXC, HMR, BHO, LDR, BLD, CLAW, BED, BLADE, excavatorFK, loaderFK } from '../shared/machines.js';
+import { TIER } from './settings.js';
+const TL = new THREE.TextureLoader(), small = t => { const i = t.image; if (TIER || i.width <= 512) return; const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * i.height / i.width); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; }; // phones get half-size textures
+export const tex = (n, srgb = true, rx = 1, ry = rx) => { const t = TL.load(`./tex/${n}`, small); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
 // mud and wear, denser near the ground, on every machine material
 const uDirt = { value: 0.35 }; export const setDirt = v => { uDirt.value = v; };
 function grimy(m, base = 1) {
@@ -18,6 +19,7 @@ export const MAT = {
   glass: new THREE.MeshStandardMaterial({ color: 0x0e1719, roughness: 0.06, metalness: 0.3, transparent: true, opacity: 0.72 }), lamp: new THREE.MeshStandardMaterial({ color: 0xfff2d0, emissive: 0xffe2a0, emissiveIntensity: 1.6 }), red: new THREE.MeshStandardMaterial({ color: 0x9a1408, emissive: 0x7a0c04, emissiveIntensity: 0.8 }), beacon: new THREE.MeshStandardMaterial({ color: 0xff8a00, emissive: 0xff7a00, emissiveIntensity: 1.4, transparent: true, opacity: 0.9 }),
 };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+import { ROCKS } from '../shared/nature.js';
 export class Kit { // gathers parts per material, then merges to a handful of draw calls
   constructor() { this.b = {}; }
   put(m, g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(1, 1, 1))); (this.b[m] ||= []).push(g); return this; }
@@ -61,10 +63,12 @@ const mirror = (k, x, y, z) => { for (const s of [-1, 1]) { rail(k, [[s * x, y -
 
 // boom, stick and bucket (or log claw), sized from the machine's real joint lengths
 function hoeArm(h, E, claw) {
-  const s1 = E.boom / 5.6, s2 = E.stick / 2.9, s3 = E.bucket / 1.45, wx = s1 < 0.8 ? 0.62 : 1;
+  const ham = claw === 'hammer', s1 = E.boom / 5.6, s2 = E.stick / 2.9, s3 = ham ? 1 : E.bucket / 1.45, wx = s1 < 0.8 ? 0.62 : 1;
   const boom = new THREE.Group(), bk = new Kit(), L = 5.6; bk.prism('yellow', [[-0.18, -0.18], [0.25, -0.24], [2.5, 0.42], [3.0, 0.4], [5.55, -0.17], [5.75, -0.1], [5.75, 0.14], [5.5, 0.2], [3.1, 1.08], [2.3, 1.1], [1.6, 0.85], [-0.1, 0.2], [-0.2, 0.08]], 0.46, 0, 0, 0, 0.035).cyl('steel', 0.1, 0.62, 0, 0, L, 'x').cyl('steel', 0.08, 1.05, 0, 0.52, 2.35, 'x'); for (const s of [-1, 1]) { bk.prism('yellow', [[2.2, 1.0], [2.95, 1.0], [2.7, 1.42], [2.5, 1.42]], 0.06, s * 0.13, 0, 0, 0.01); bk.tube('dark', [[s * 0.16, 0.35, 0.2], [s * 0.19, 1.05, 1.7], [s * 0.18, 1.28, 2.5], [s * 0.16, 0.95, 3.8], [s * 0.14, 0.35, 5.4]], 0.028); } bk.box('dark', 0.16, 0.13, 0.12, 0.31, 0.75, 3.3).box('lamp', 0.12, 0.09, 0.02, 0.31, 0.75, 3.37); boom.add(bk.done()); h.add(boom);
   const stick = new THREE.Group(), sk = new Kit(); sk.prism('yellow', [[-0.72, 0.3], [-0.6, 0.12], [-0.1, -0.17], [0.4, -0.2], [2.85, -0.12], [3.0, 0], [2.85, 0.13], [0.6, 0.36], [0.1, 0.46], [-0.6, 0.42]], 0.36, 0, 0, 0, 0.03).cyl('steel', 0.08, 0.5, 0, 0, 2.9, 'x').cyl('steel', 0.07, 0.46, 0, 0.3, -0.62, 'x').cyl('steel', 0.06, 0.5, 0, 0.42, 0.3, 'x'); stick.add(sk.done()); h.add(stick);
-  const bucket = new THREE.Group(); let dirt, jaws; if (!claw) {
+  const bucket = new THREE.Group(); let dirt, jaws, point; if (ham) { // hydraulic breaker: housing, side plates and a steel point
+    const q = new Kit(); q.box('yellow', 0.52, 0.5, 1.1, 0, 0.02, 0.52, 0, 0, 0, 0.05).box('dark', 0.56, 0.2, 0.7, 0, 0.02, 0.5).cyl('dark', 0.17, 0.28, 0, 0.02, 1.16, 'z').cyl('steel', 0.08, 0.62, 0, 0, 0, 'x').cyl('steel', 0.06, 0.58, 0, 0.38, 0, 'x').prism('dark', [[-0.13, -0.1], [0.4, -0.2], [0.4, 0.3], [-0.05, 0.5]], 0.07, 0.27, 0, 0, 0.012).prism('dark', [[-0.13, -0.1], [0.4, -0.2], [0.4, 0.3], [-0.05, 0.5]], 0.07, -0.27, 0, 0, 0.012); bucket.add(q.done()); const e = new Kit(); e.cyl('steel', 0.075, 0.72, 0, 0.02, 1.5, 'z').put('steel', new THREE.ConeGeometry(0.075, 0.2, 12).rotateX(Math.PI / 2), 0, 0.02, 1.95); point = e.done(); bucket.add(point); h.add(bucket);
+  } else if (!claw) {
   const qk = new Kit(), back = [[0.02, -0.28], [0.0, 0.1], [0.16, 0.42], [0.5, 0.62], [0.9, 0.56], [1.2, 0.32], [1.42, 0.0]], W = 1.5; qk.prism('grey', plate(back, 0.05), W, 0, 0, 0, 0.008); for (const s of [-1, 1]) qk.prism('grey', [[0.02, -0.28], [0.0, 0.1], [0.16, 0.42], [0.5, 0.62], [0.9, 0.56], [1.2, 0.32], [1.42, 0.0], [1.3, -0.08], [0.6, -0.2]], 0.045, s * W / 2, 0, 0, 0.008).prism('steel', [[0.55, -0.22], [1.36, -0.09], [1.36, 0.02], [0.55, -0.1]], 0.07, s * (W / 2 + 0.01), 0, 0, 0.01).prism('dark', [[-0.13, -0.1], [0.12, -0.12], [0.5, 0.6], [0.2, 0.75], [-0.13, 0.4]], 0.07, s * 0.24, 0, 0, 0.012);
   for (let i = 0; i < 5; i++) qk.prism('steel', [[1.28, 0.1], [1.4, -0.06], [1.72, -0.1], [1.42, 0.08]], 0.13, (i - 2) * 0.33, 0, 0, 0.012); qk.cyl('steel', 0.08, 0.6, 0, 0, 0, 'x').cyl('steel', 0.06, 0.56, 0, 0.38, 0, 'x'); bucket.add(qk.done()); dirt = mound(1.4, 1.2); dirt.rotation.x = Math.PI; dirt.position.set(0, 0.05, 0.72); bucket.add(dirt); h.add(bucket);
   } else { // hanging log claw: rotator and two pairs of curved fingers
@@ -74,9 +78,9 @@ function hoeArm(h, E, claw) {
   const pt = (o, a, r, y) => [o[0] + Math.cos(a) * r - Math.sin(a) * y, o[1] + Math.sin(a) * r + Math.cos(a) * y];
   return (j, load) => { const f = excavatorFK({ ...j, swing: 0 }, E); boom.position.set(0, f.p0[1], f.p0[0]); boom.rotation.x = -f.a1; stick.position.set(0, f.p1[1], f.p1[0]); stick.rotation.x = -f.a2; bucket.position.set(0, f.p2[1], f.p2[0]);
     const base = [f.p0[0] + 0.7 * s1, f.p0[1] - 1.0 * s1], bm = pt(f.p0, f.a1, 2.35 * s1, 0.52 * s1); r1(base, bm); r2(base, bm); r3(pt(f.p0, f.a1, 2.6 * s1, 1.3 * s1), pt(f.p1, f.a2, -0.62 * s2, 0.3 * s2));
-    if (claw) { bucket.rotation.y = j.spin; jaws.forEach((q, i) => { q.rotation.x = (i ? 1 : -1) * (j.claw * 1.0 - 0.12); }); link.visible = false; r4(pt(f.p1, f.a2, 0.3, 0.42), pt(f.p1, f.a2, 1.6, 0.4)); return; }
+    if (point) point.position.z = j.hit > 0.5 ? Math.random() * 0.11 - 0.05 : 0; if (jaws) { bucket.rotation.y = j.spin; jaws.forEach((q, i) => { q.rotation.x = (i ? 1 : -1) * (j.claw * 1.0 - 0.12); }); link.visible = false; r4(pt(f.p1, f.a2, 0.3, 0.42), pt(f.p1, f.a2, 1.6, 0.4)); return; }
     bucket.rotation.x = -f.a3; const horn = pt(f.p2, f.a3, 0, 0.38 * s3), knee = pt(f.p1, f.a2, 2.45 * s2, 0.55 * s2); r4(pt(f.p1, f.a2, 0.3 * s2, 0.42 * s2), knee); const d = Math.hypot(horn[0] - knee[0], horn[1] - knee[1]); link.position.set(0, knee[1], knee[0]); link.rotation.x = -Math.atan2(horn[1] - knee[1], horn[0] - knee[0]); link.scale.set(wx, s1, d);
-    dirt.visible = load > 0.03; dirt.scale.y = 0.1 + load * 0.5; dirt.position.y = 0.3 - load * 0.4; };
+    if (dirt) dirt.visible = load > 0.03; else return; dirt.scale.y = 0.1 + load * 0.5; dirt.position.y = 0.3 - load * 0.4; };
 }
 function excavator(claw = false) {
   const g = new THREE.Group(), M = MACHINES.excavator, roll = tracks(g, 1.3, 0.45, 4.3, -0.5), u = new Kit(); u.box('dark', 2.0, 0.34, 2.0, 0, -0.32, 0).prism('dark', [[-1.5, -0.5], [1.5, -0.5], [0.7, -0.1], [-0.7, -0.1]], 1.9).cyl('steel', 0.78, 0.2, 0, -0.06, 0); g.add(u.done());
@@ -85,8 +89,8 @@ function excavator(claw = false) {
   k.box('yellow', 1.28, 0.95, 1.75, -0.68, 0.78, -0.65, 0, 0, 0, 0.08).box('yellow', 1.25, 1.0, 1.0, 0.7, 0.8, -1.12, 0, 0, 0, 0.08).box('yellow', 1.0, 0.7, 0.85, -0.82, 0.62, 0.72, 0, 0, 0, 0.06); for (let i = 0; i < 7; i++) k.box('dark', 0.03, 0.045, 0.75, -1.33, 0.6 + i * 0.09, -0.75); for (let i = 0; i < 6; i++) k.box('dark', 0.03, 0.045, 0.6, 1.33, 0.62 + i * 0.09, -1.1);
   k.cyl('dark', 0.07, 0.75, -0.55, 1.55, -1.05).cyl('dark', 0.09, 0.25, -0.55, 1.4, -1.05).box('dark', 0.7, 0.03, 0.9, -0.7, 1.27, -0.6); cab(k, 0.86, 0.27, 0.32, 0.98, 1.75, 1.75); rail(k, [[-1.28, 1.2, 1.05], [-1.28, 1.65, 0.8], [-1.28, 1.65, -0.9], [-1.28, 1.25, -1.2]]); rail(k, [[-0.35, 0.95, 1.1], [-0.35, 1.6, 0.9], [-1.28, 1.65, 0.8]]);
   for (const s of [-1, 1]) k.prism('yellow', [[0.05, 0.28], [1.25, 0.28], [1.25, 0.7], [0.75, 1.72], [0.4, 1.72]], 0.08, s * 0.3, 0, 0, 0.015); k.cyl('steel', 0.09, 0.78, 0, EXC.pivotY + EXC.y0, EXC.z0, 'x'); h.add(k.done());
-  const arm = hoeArm(h, EXC, claw); if (claw) { const c = new Kit(); for (const x of [0.42, 0.86, 1.3]) rail(c, [[x, 0.7, 1.24], [x, 1.35, 1.24], [x, 2.05, 1.0]], 0.018); rail(c, [[0.42, 1.35, 1.24], [1.3, 1.35, 1.24]], 0.018); h.add(c.done()); }
-  return { g, pose(s, dt) { const [swing, boom, stick, d, spin] = s.j; h.rotation.y = swing; arm(claw ? { boom, stick, claw: d, spin } : { boom, stick, bucket: d }, s.l / M.cap); roll(dt * (s.s - s.tr * 1.3), dt * (s.s + s.tr * 1.3)); }, cabAt: V(0.86, 1.5, 0.3), turns: true };
+  const arm = hoeArm(h, claw === 'hammer' ? HMR : EXC, claw); if (claw) { const c = new Kit(); for (const x of [0.42, 0.86, 1.3]) rail(c, [[x, 0.7, 1.24], [x, 1.35, 1.24], [x, 2.05, 1.0]], 0.018); rail(c, [[0.42, 1.35, 1.24], [1.3, 1.35, 1.24]], 0.018); h.add(c.done()); }
+  return { g, pose(s, dt) { const [swing, boom, stick, d, spin] = s.j; h.rotation.y = swing; arm(claw === true ? { boom, stick, claw: d, spin } : { boom, stick, bucket: d, hit: spin }, s.l / M.cap); roll(dt * (s.s - s.tr * 1.3), dt * (s.s + s.tr * 1.3)); }, cabAt: V(0.86, 1.5, 0.3), turns: true };
 }
 function dozer() {
   const g = new THREE.Group(), roll = tracks(g, 1.15, 0.48, 4.0, -0.57, 0.62), k = new Kit(); k.box('dark', 1.7, 0.6, 3.4, 0, -0.3, 0).prism('yellow', [[0.05, 0.0], [2.05, 0.0], [2.1, 0.85], [2.0, 1.0], [0.05, 1.18]], 1.25, 0, 0, 0, 0.06).box('dark', 1.05, 0.85, 0.06, 0, 0.45, 2.12); for (let i = 0; i < 8; i++) k.box('yellow', 1.0, 0.035, 0.05, 0, 0.12 + i * 0.095, 2.16); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) k.box('dark', 0.03, 0.4, 0.1, s * 0.64, 0.5, 0.5 + i * 0.27);
@@ -123,8 +127,8 @@ function roller() {
   const f = new THREE.Group(), y = new Kit(); for (const s of [-1, 1]) y.box('yellow', 0.12, 0.34, 2.0, s * 1.16, 0, 0.35, 0, 0, 0, 0.03); y.box('yellow', 2.44, 0.34, 0.24, 0, 0, -0.6, 0, 0, 0, 0.04).box('yellow', 2.44, 0.2, 0.14, 0, 0.02, 1.32, 0, 0, 0, 0.03).box('dark', 0.5, 0.25, 0.7, 0, 0, -0.9).box('lamp', 0.2, 0.12, 0.04, 0.8, 0.06, 1.41).box('lamp', 0.2, 0.12, 0.04, -0.8, 0.06, 1.41); f.add(y.done()); g.add(f); const dr = new Kit(); dr.cyl('steel', 0.7, 2.14, 0, 0, 0, 'x', 0.7, 48).cyl('dark', 0.5, 2.17, 0, 0, 0, 'x'); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) dr.box('yellow', 0.03, 0.34, 0.07, s * 1.09, Math.cos(i * 1.047) * 0.25, Math.sin(i * 1.047) * 0.25, i * 1.047); const drum = dr.done(); f.add(drum); let a = 0;
   return { g, pose(s, dt) { const sh = s.j[0] * Math.min(1, Math.abs(s.s) * 3) * 0.012; f.position.set(0, -M.rideY + 0.6 + (s.w[1] ?? 0.1) + (Math.random() - 0.5) * sh, 1.55); f.rotation.y = s.st * 0.42; a += s.s * dt / 0.7; drum.rotation.x = a; wh(s, dt); }, cabAt: V(0, 1.4, -0.35) };
 }
-const grabber = () => excavator(true);
-export const machine = t => ({ excavator, dozer, loader, tipper, backhoe, grabber, roller })[t]();
+const grabber = () => excavator(true), hammer = () => excavator('hammer');
+export const machine = t => ({ excavator, dozer, loader, tipper, backhoe, grabber, hammer, roller })[t]();
 
 export function setupWalls() { if (EXTRA.brick) return; const mat = (n, c, rx, ry) => new THREE.MeshStandardMaterial({ map: tex(n + '_diff.webp', true, rx, ry), normalMap: tex(n + '_nor.webp', false, rx, ry), roughness: 0.85, color: c }); Object.assign(EXTRA, { roofT: mat('clay_roof_tiles_02', 0xd8a898, 0.35, 0.35), roofM: mat('corrugated_iron_02', 0xa9b4b0, 0.4, 0.4), plaster: mat('painted_plaster_wall', 0xf0e6d2, 0.35, 0.35), plaster2: mat('painted_plaster_wall', 0xa9bcc0, 0.35, 0.35), brick: mat('brick_4', 0xffffff, 0.4, 0.4), wood: mat('weathered_brown_planks', 0xcbb79d, 0.5, 0.5), wood2: mat('weathered_brown_planks', 0x6f8a72, 0.5, 0.5), barn: mat('weathered_brown_planks', 0xb0513c, 0.5, 0.5) }); for (const [k, f] of [['wood', 2], ['wood2', 1.7], ['barn', 1.7]]) EXTRA[k].color.multiplyScalar(f); }
 export function wallUV(t) { t.traverse(o => { if (o.isMesh && Object.values(EXTRA).includes(o.material)) { const p = o.geometry.attributes.position, n = o.geometry.attributes.normal, uv = o.geometry.attributes.uv; for (let i = 0; i < p.count; i++) { const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)); ax > ay && ax > az ? uv.setXY(i, p.getZ(i), p.getY(i)) : az > ay ? uv.setXY(i, p.getX(i), p.getY(i)) : uv.setXY(i, p.getX(i), p.getZ(i) * 1.15); } } }); return t; }
@@ -151,4 +155,10 @@ export const barkMat = bark;
 export function rockGeo(pts) { // smooth boulder hugging the physics hull
   const P = []; for (let i = 0; i < pts.length; i += 3) P.push(V(pts[i], pts[i + 1], pts[i + 2])); const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, d = V(0, 0, 0); for (let i = 0; i < p.count; i++) { d.fromBufferAttribute(p, i); let s = 0, a = 0; for (const q of P) { const l = q.length(), w = Math.max(0, d.dot(q) / l) ** 14; s += w * l; a += w; } const n = 1 + 0.05 * Math.sin(d.x * 9 + d.y * 7) * Math.sin(d.z * 11 - d.y * 5) + 0.03 * Math.sin(d.x * 23 + d.z * 19); d.multiplyScalar(s / a * n); p.setXYZ(i, d.x, d.y, d.z); } g.computeVertexNormals(); return g;
 }
-export const rockMat = () => rockMat.m ||= new THREE.MeshStandardMaterial({ map: tex('rock_face_03_diff.webp', true, 1.5), normalMap: tex('rock_face_03_nor.webp', false, 1.5), color: 0xc9cccd, roughness: 0.9 });
+// Boulders: colour by kind of stone, and break lines that open one after the other as it weakens
+export function rockMat(type = 1, r = 0.5, crack = 0) {
+  const b = rockMat.m ||= new THREE.MeshStandardMaterial({ map: tex('rock_face_03_diff.webp', true, 1.5), normalMap: tex('rock_face_03_nor.webp', false, 1.5), color: 0xc9cccd, roughness: 0.9 }), m = b.clone(), [x, y, z] = ROCKS[type].tint; m.color.r *= x; m.color.g *= y; m.color.b *= z; m.u = { uK: { value: crack }, uR: { value: 1 / r } };
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, m.u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vL; uniform float uK,uR; float brk(vec3 p,vec3 n,float o,float at){ float k=clamp((uK-at)*3.,0.,1.); if(k<=0.) return 0.; float d=abs(dot(p,n)-o+.07*sin(p.y*7.+p.x*5.+o*9.)+.035*sin(p.z*17.-p.x*13.)); return (1.-smoothstep(.006*k,.02+.045*k,d))*k; }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>\n if(uK>.01){ vec3 p=vL*uR; float c=max(max(brk(p,vec3(.8,.1,.6),.05,.0),brk(p,vec3(-.55,.35,.76),-.1,.2)),max(brk(p,vec3(.1,.95,-.25),.12,.38),max(brk(p,vec3(.7,-.6,-.4),.2,.55),brk(p,vec3(-.3,-.5,.8),-.3,.7)))); diffuseColor.rgb=mix(diffuseColor.rgb*(1.+.35*uK),vec3(.015),c*.93); }`); }; m.customProgramCacheKey = () => 'rock'; return m;
+}

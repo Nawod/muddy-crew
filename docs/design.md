@@ -28,3 +28,19 @@ The world is never reset by the job, so free play continues.
 - New machines: backhoe loader, log grabber, compactor; the dozer got blade angle and a ripper.
 - 14 townspeople walk, chat, dodge machines and run for the hill in a storm. Five hand out jobs, paid in sandbags. Job progress is measured from the world, so any method counts.
 - Optimising: full-detail ground only within 215 m, moving things within 170 m; the client draws only what is in view, far trees become cards, resolution follows the frame rate.
+
+## v0.3 (2026-12-23)
+- User feedback: keys were too far apart. Everything in normal play is now on the mouse or next to W A S D.
+- Ten hand-tool slots, impacts that dent, smash and knock over, blasting, riding along on machines.
+- Rooms of up to 8: host options, open games without a code, joining late, kick, reconnect to the same spot. Voice goes browser to browser; the server only introduces them.
+- Phones: own controls, simpler ground shading, half-size textures, shorter view distance.
+- Network: only ground that changed visibly is sent, and players who fall behind skip updates instead of building up delay.
+- Townspeople tell a wall from a slope and walk around what blocks them; the refuge has a real path up (the old climb was about 60 degrees, so some never arrived).
+
+## v0.4 (2026-12-23)
+- User feedback: work must show real progress. Four tree species and three kinds of stone, each with its own hardness; time to cut follows species and trunk width (axe: about 2 s for a thin birch, 28 s for a big oak).
+- Cuts are real: the server stores height, direction, depth and tool of each cut, the client removes that wedge from the trunk. The tree falls away from the deepest cut. Stumps stay until dug, levered or pulled out.
+- Trees are solid. Force times height is compared with what the roots and the remaining trunk can hold, so a machine must reach high, notch first, or be heavy. The same rule serves arms, blades, ropes and blasting.
+- Rope (people), chain and winch cable differ in strength; the rope snaps where the chain holds. One person cannot pull a pine down, five can.
+- Digging by hand has stages: firm ground is loosened first, then lifted, then thrown. Solid rock comes off in layers (pickaxe, rock breaker, new rock hammer machine, blasting), and the rubble can be scooped, so a whole hill can go.
+- New tools: crosscut saw (much faster with two), pry bar, rope, chain.

@@ -1,3 +1,5 @@
 node_modules
 dist
 assets-src/*/
+.cert/
+dist-dev/
