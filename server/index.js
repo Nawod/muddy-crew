@@ -41,7 +41,10 @@ wss.on('connection', (ws, q) => {
 });
 const upgrade = (q, sock, head) => { sock.on('error', () => {}); if (!q.url.startsWith('/ws')) return sock.destroy(); const o = q.headers.origin; if (o) { try { if (new URL(o).host !== q.headers.host) return sock.destroy(); } catch { return sock.destroy(); } } wss.handleUpgrade(q, sock, head, ws => wss.emit('connection', ws, q)); };
 setInterval(() => { for (const [c, r] of rooms) if (!r.clients.size && Date.now() - r.emptySince > 10 * 60e3) { r.close(); rooms.delete(c); } prepare(); }, 20e3).unref();
-const srv = http.createServer(serve).on('upgrade', upgrade); srv.listen(PORT, () => { console.log(`Muddy Crew: http://localhost:${PORT}`); for (const a of LAN) console.log(`  same network: http://${a}:${PORT}`); setTimeout(prepare, 200); });
+const srv = http.createServer(serve).on('upgrade', upgrade); srv.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Muddy Crew is probably still running in another window: close that one first.` : e.message); process.exit(1); });
+// Ctrl+C, or the window being closed: the hosts get a last save before the lights go out.
+let ending = false; for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, async () => { if (ending) process.exit(0); ending = true; const kept = await Promise.race([Promise.all([...rooms.values()].filter(r => !r.broken).map(r => r.farewell().catch(() => 0))), new Promise(r => setTimeout(r, 3000, []))]); setTimeout(() => { console.log(`Server stopped.${kept.some(Boolean) ? ' The games were saved on their hosts\' computers.' : ''}`); process.exit(0); }, 400); });
+srv.listen(PORT, () => { console.log(`Muddy Crew: http://localhost:${PORT}`); for (const a of LAN) console.log(`  same network: http://${a}:${PORT}`); setTimeout(prepare, 200); });
 // Browsers only allow the microphone on localhost or https, so the same game is also served with a home-made certificate.
 async function certificate() {
   const dir = path.join(HERE, '../.cert'), f = path.join(dir, 'cert.json'); try { const c = JSON.parse(fs.readFileSync(f, 'utf8')); if (c.until > Date.now() + 864e5 && LAN.every(a => c.lan.includes(a))) return c; } catch { /* make a new one */ }

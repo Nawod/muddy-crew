@@ -7,6 +7,8 @@ Browser co-op heavy-machinery sandbox, 1-8 players, voice and chat, desktop and 
 Host a game, then share the code, the link or the QR code. Games set to open are listed on the first screen and need no code. Anyone can join after the game has started.
 Friends on the same network use the addresses the server prints. Microphones only work on `localhost` or https, so voice needs the https address; its home-made certificate shows a browser warning the first time.
 Playing over the internet needs a host that people can reach, and `STUN` set for voice.
+Stop the server with Ctrl+C: every host gets a last save first.
+`npm run chaos` lets a random crew loose on whole games for 50 seconds and reports anything that breaks.
 `npm test` runs the simulation, machine, tool, storm, townspeople and multiplayer checks (a bit over a minute; the flood tests simulate minutes of water).
 
 ## Jobs

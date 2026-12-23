@@ -1,13 +1,14 @@
 {
   "name": "muddy-crew",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "vite build client --outDir ../dist --emptyOutDir",
     "start": "node server/index.js",
     "play": "npm run build && npm start",
-    "test": "node --test"
+    "test": "node --test",
+    "chaos": "node scripts/chaos.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

@@ -35,11 +35,12 @@ export const Arms = {
     const need = Object.keys(q.arms).map(Number).filter(n => gun(n) && fits(n)).sort((a, b) => q.arms[a][1] / TOOLS[a].carry - q.arms[b][1] / TOOLS[b].carry), n = [q.inf > 0 ? T_.cure : 0, p.tool >= ARMS && !gun(p.tool) ? p.tool : 0, q.tool, p.tool, ...need].find(fits); if (!n) { this.note(p, `You have nothing ${q.name} can use`); return null; }
     const k = Math.min(TOOLS[n].pack, p.arms[n][1], this.room(q, n)); p.arms[n][1] -= k; (q.arms[n] ||= [0, 0])[1] += k; this.say('load', q.b.translation(), 0.5); return { to: q, n, k };
   },
+  fallback(p) { const g = Object.keys(p.arms).map(Number).filter(n => TOOLS[n].mag && p.arms[n][0] + p.arms[n][1] > 0).sort((a, b) => !!TOOLS[b].big - !!TOOLS[a].big || !!TOOLS[a].slow - !!TOOLS[b].slow); return g[0] ?? T_.pistol; }, // the last grenade is gone: back to a gun, not to bare hands
   reload(p) { const K = TOOLS[p.tool], a = p.arms?.[p.tool]; if (!K.reload || !a || p.reT || a[0] >= K.mag || a[1] <= 0) return false; p.reT = this.time + K.reload; p.reTool = p.tool; this.say('reload', p.b.translation(), 0.5); return true; },
 
   // ---- pulling the trigger ---------------------------------------------------------------------
   armed(p, t, i) { // runs every step while a weapon is in hand
-    const n = p.tool, K = TOOLS[n], a = p.arms?.[n], fire = i.a[0] > 0; if (!a || !this.owns(p, n)) { p.tool = 0; p.reT = 0; return; } if (!fire) p.trig = false; if (p.reT && p.reTool !== n) p.reT = 0; p.saw = fire || i.a[1] > 0 ? 10 : 0;
+    const n = p.tool, K = TOOLS[n], a = p.arms?.[n], fire = i.a[0] > 0; if (!a || !this.owns(p, n)) { p.tool = a ? this.fallback(p) : 0; p.reT = 0; p.trig = true; return; } if (!fire) p.trig = false; if (p.reT && p.reTool !== n) p.reT = 0; p.saw = fire || i.a[1] > 0 ? 10 : 0;
     if (p.reT) { p.saw = 11; if (this.time < p.reT) return; const k = Math.min(K.mag - a[0], a[1]); a[0] += k; a[1] -= k; p.reT = 0; }
     if (K.arm === 'cure') return this.injecting(p, fire); if (K.spin) p.spin = clamp((p.spin || 0) + (fire && a[0] ? DT / K.spin : -DT), 0, 1); if (!fire || (p.trig && !K.auto) || p.nextShot > this.time || (K.spin && p.spin < 1 && a[0])) return; p.trig = true;
     if (K.mag && !a[0]) { if (this.reload(p)) return; if (!(p.dryT > this.time)) { p.dryT = this.time + 0.8; this.say('dry', t, 0.4); this.note(p, 'Out of ammunition. Go to a store, or ask a friend'); } return; }

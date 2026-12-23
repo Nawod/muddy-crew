@@ -30,3 +30,10 @@ test('everything that happens in the world reaches the players as an event', () 
   const a = room({ mode: 'undead' }), s = sock(), got = [], send = s.send; s.send = (d, ...r) => { if (typeof d === 'string') got.push(JSON.parse(d)); return send?.call(s, d, ...r); }; a.join(s, 'Ann', null, 'tok'); a.start(); const p = a.w.players.get(1); a.run(1);
   p.arms[T_.firebomb] = [0, 2]; p.tool = T_.firebomb; const t = p.b.translation(); p.in.r = [t.x, t.y + 0.5, t.z, 0, 0, 1]; p.in.a = [1]; a.run(0.3); p.in.a = [0]; a.run(4); a.sendState(); const f = got.find(m => m.e === 'fire'); assert.ok(f, 'a fire is told'); assert.equal(f.t, 'ev'); assert.equal(f.s, 10); a.close();
 });
+test('coming back in the middle of things: fires show, a new week starts clean, a lost night still ends', async () => {
+  const a = room({ mode: 'undead' }), s = sock(), s2 = sock(), s3 = sock(); a.join(s, 'Ann', null, 'x1'); a.join(s2, 'Ben', null, 'x2'); a.start(); const w = a.w; w.fires.push({ id: 9000, x: 5, y: 5, z: 5, r: 3, by: null, end: w.time + 6 }); w.turn(w.players.get(2)); s2.close();
+  a.join(s3, 'Cy', null, 'x3'); const f = s3.sent.find(m => m.e === 'fire'); assert.equal(f?.t, 'ev'); assert.equal(f.s, 6); s3.close();
+  a.horde.phase = 'night'; a.clock = 0.9 * a.day; w.turn(w.players.get(1)); a.horde.step(0.9); assert.equal(a.horde.over, 'crew'); const c0 = a.clock; a.runJob(1); assert.ok(a.clock > c0, 'the sun comes up again after a lost game'); assert.ok(a.greet, 'and neighbours talk'); assert.equal(a.horde.phase, 'day');
+  a.onMsg(a.clients.get(1), { t: 'again' }); const s4 = sock(); a.join(s4, 'Ben', null, 'x2'); const ben = [...w.players.values()].find(p => p.name === 'Ben'); assert.ok(!ben.z, 'an old bite is forgotten in a new week'); assert.ok(ben.arms[T_.pistol]); a.close();
+});
+test('stopping the server gives the host a last save', async () => { const a = room({ mode: 'undead' }), s = sock(); a.join(s, 'Ann', null, 'x1'); a.start(); assert.ok(await a.farewell()); assert.equal(s.bin.filter(d => d[0] === 4).length, 1); assert.ok(s.sent.some(m => /saved on the host/.test(m.m || ''))); a.close(); });

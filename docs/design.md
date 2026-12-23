@@ -63,3 +63,10 @@ The world is never reset by the job, so free play continues.
 - Host leaves: the next player in line becomes host, in the lobby and in play, and gets the save from then on. The previous host keeps an older copy they can delete.
 - An event may never overwrite the message type: the fire of a firebomb was sent with its seconds in `t` and never shown.
 - Fixed: a dam that was removed went on holding water; a machine smashing something could close the room.
+
+## v0.6.1 (2026-12-23)
+- Fixed: a fire was sent wrongly to somebody joining while it burned; the reload bar stuck after changing weapon; the night never ended after a lost game; "Start over" remembered bites of players who were away.
+- Stopping the server gives every host a last save. Starting it twice says so plainly.
+- Balance: the host sets how many zombies come; dawn puts a cure in the store for everyone who turned; a one-minute warning before midnight; after the last throwable the hands go to a loaded gun.
+- Camera: stops at shops, the chapel, barns and the well, and at trees and built things once they have hidden the player for a moment. People standing in the lens are not drawn.
+- `scripts/chaos.mjs` plays whole rooms at random (all messages, zombies, saves, leaving and rejoining).

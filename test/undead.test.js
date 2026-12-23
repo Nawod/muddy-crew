@@ -45,3 +45,9 @@ test('a dam that is taken away stops holding water back', () => {
 test('a machine that smashes something to pieces does not ask the pieces how fast they go', () => {
   const { w, D, run } = field(), v = w.addVehicle('dozer', D.x, D.z, 0), o = w.addProp('crate', D.x + 9, D.z); run(4.2); assert.ok(o.M.brk); const q = w.q; w.q = { drainContactForceEvents: f => f({ collider1: () => v.b.collider(0).handle, collider2: () => o.b.collider(0).handle, maxForceMagnitude: () => 1e7, totalForceMagnitude: () => 1e7 }) }; w.impacts(); w.q = q; assert.ok(!w.bodies.includes(o)); run(0.2);
 });
+test('dawn brings a cure for everyone who turned, and the zombie setting counts', () => {
+  const s = siege(), size = s.h.size; s.o.level = () => 2; assert.ok(s.h.size > size * 1.3); s.o.level = () => 0; assert.ok(s.h.size < size * 0.8); s.h.store.ammo.fill(0); for (const p of s.h.townsfolk.slice(0, 6)) s.w.turn(p); s.h.phase = 'night'; s.h.dawn(); assert.ok(s.h.store.ammo[T_.cure - ARMS] >= 6);
+});
+test('after the last grenade there is a gun in the hands, not nothing', () => {
+  const { w, D, p, run } = field(); p.arms = { [T_.pistol]: [12, 0], [T_.rifle]: [30, 60], [T_.grenade]: [0, 1] }; p.tool = T_.grenade; look(w, p, { x: D.x, y: w.T.heightAt(D.x, D.z) + 1, z: D.z + 20 }); p.in.a[0] = 1; run(0.3); assert.equal(p.tool, T_.rifle); assert.deepEqual(p.arms[T_.rifle], [30, 60], 'and it does not go off by itself');
+});

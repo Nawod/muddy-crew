@@ -1,7 +1,7 @@
 // Zombie nights. By day the crew digs in; at midnight the undead come out of the woods and walk to whoever is still warm.
 // They use the same bodies as everybody else, so walls, slopes, water, machines and falling logs stop or crush them.
 import RAPIER from '@dimforge/rapier3d-compat';
-import { KINDS, NIGHTS, MIDNIGHT, DUSK, SIDES, WEAPONS } from '../shared/weapons.js'; import { TOOLS, ARMS } from '../shared/tools.js'; import { STRUCT } from '../shared/structures.js'; import { Flow } from './flow.js';
+import { KINDS, NIGHTS, MIDNIGHT, DUSK, SIDES, WEAPONS } from '../shared/weapons.js'; import { TOOLS, ARMS, T_ } from '../shared/tools.js'; import { STRUCT } from '../shared/structures.js'; import { Flow } from './flow.js';
 const hyp = Math.hypot, pick = a => a[Math.floor(Math.random() * a.length)], clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const ALIVE = 36, WAVE = 80, AT_ONCE = 100; // most on their feet at a time, seconds over which a night's crowd arrives, most in one night
 const FIRST = { guns: [8, 4, 3, 3, 2, 1, 1, 0, 0, 0, 0], ammo: [10, 8, 6, 6, 4, 4, 3, 5, 4, 4, 4] }, DAILY = { guns: [0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0], ammo: [6, 6, 5, 5, 3, 3, 2, 4, 3, 3, 3] };
@@ -12,30 +12,30 @@ export class Horde {
   get crew() { return Math.max(1, this.w.players.size); }
   stock(d) { const k = 0.6 + 0.4 * this.crew; return { guns: d.guns.map(n => Math.round(n * Math.max(1, k * 0.7))), ammo: d.ammo.map(n => Math.round(n * k)) }; }
   choose() { const n = Math.min(4, [1, 1, 2, 2, 3, 4][this.night] || 4), all = [0, 1, 2, 3].sort(() => Math.random() - 0.5); this.sides = all.slice(0, n).sort(); }
-  get size() { return Math.min(AT_ONCE, Math.round((7 + 6 * this.night) * (0.65 + 0.35 * this.crew))); }
+  get size() { return Math.min(AT_ONCE, Math.round((7 + 6 * this.night) * (0.65 + 0.35 * this.crew) * [0.6, 1, 1.5][this.io.level?.() ?? 1])); }
   get townsfolk() { return this.w.npcs.filter(p => !p.local); }
   start() { // zombies switched on: hand out the kit and open the stores
     if (this.on) return; this.on = true; const w = this.w; if (!w.bodies.some(o => o.type === 'armory')) { const t = w.T.town, d = w.T.depot; for (const [x, z, a] of [[t.x + 25.5, 378.5, 0.1], [d.x - 11.5, d.z + 3.5, Math.PI / 2]]) { const o = w.addProp('armory', x, z, a); w.events.push({ e: 'body', body: w.describe(o) }); } } for (const p of w.players.values()) if (!p.arms) w.issue(p); this.io.store();
   }
   stop() { if (!this.on) return; this.on = false; this.clear(); const w = this.w; for (const p of w.people()) { if (p.z || p.inf) w.heal(p); if (!p.npc) { p.arms = null; if (p.tool >= ARMS) p.tool = 0; } } for (const o of w.bodies.filter(o => ['armory', 'mine', 'grenade', 'firebomb'].includes(o.type))) w.removeBody(o); this.reset(); this.town.guard = null; }
   clear() { const w = this.w; for (const q of [...w.zombies]) w.removeZombie(q); this.left = 0; w.hunting = false; w.shots.length = 0; for (const f of w.fires) w.events.push({ e: 'fireout', id: f.id }); w.fires.length = 0; }
-  again() { this.clear(); for (const p of this.w.people()) { if (p.z || p.inf) this.w.heal(p); if (!p.npc) this.w.issue(p); } this.reset(); this.io.store(); }
+  again() { this.clear(); for (const p of this.w.people()) { if (p.z || p.inf) this.w.heal(p); if (!p.npc) this.w.issue(p); } this.reset(); this.warned = this.soon = false; this.io.store(); }
 
   // ---- ten times a second ------------------------------------------------------------------------
   step(clock, dt = 0.1) { // clock: 0..1 of a day. Returns a new clock when the night is cut short
     const w = this.w; this.clock = clock; if (!this.on || this.over) { this.town.guard = null; return; } const attack = clock >= MIDNIGHT, late = clock > DUSK - 0.03; this.dt = dt;
     if (attack && this.phase === 'day') this.midnight(); else if (!attack && this.phase === 'night' && clock < 0.5) this.dawn(); if (this.over) return;
-    this.town.guard = late || this.phase === 'night' ? p => this.citizen(p) : null; if (late && !this.warned) { this.warned = true; this.io.toast('It is getting dark. The town is gathering at the square', 'bad'); } if ((late || attack) && w.tick % (attack ? 90 : 300) < 6 || !this.home) this.chart(attack);
+    this.town.guard = late || this.phase === 'night' ? p => this.citizen(p) : null; if (late && !this.warned) { this.warned = true; this.io.toast('It is getting dark. The town is gathering at the square', 'bad'); } if (!attack && clock >= MIDNIGHT - 0.05 && !this.soon) { this.soon = true; this.io.toast(`One minute to midnight. They come from the ${this.sides.map(s => SIDES[s]).join(' and the ')}`, 'bad'); } if ((late || attack) && w.tick % (attack ? 90 : 300) < 6 || !this.home) this.chart(attack);
     for (const p of w.people()) if (p.inf > 0) { p.inf -= dt; if (p.inf <= 0) { p.inf = 0; w.turn(p); if (p.npc) this.town.talk(p, GROAN, 0); } } for (const [v, s] of this.siege) if ((s - dt * 0.4) <= 0) this.siege.delete(v); else this.siege.set(v, s - dt * 0.4);
     if (this.phase === 'night') this.arrive(dt); this.air = [...w.victims()]; for (const q of [...w.foes()]) if (!w.players.has(q.id)) this.think(q, dt); this.verdict(); if (this.over) return;
     if (this.phase === 'night' && !this.left && !w.zombies.length && clock < 0.975) { this.io.toast('Nothing moves out there any more. The rest of the night stays quiet'); return 0.98; }
   }
   midnight() { this.phase = 'night'; this.w.hunting = true; this.left = this.came = this.size; this.next = 0; this.io.toast(`Midnight. ${this.left} of them, from the ${this.sides.map(s => SIDES[s]).join(' and the ')}`, 'bad'); this.io.cast({ t: 'night', on: 1, n: this.night }); }
   dawn() { // the sun does the rest
-    const w = this.w; this.phase = 'day'; w.hunting = false; this.left = 0; for (const q of w.zombies) { q.burn = 9; q.z.hp = Math.min(q.z.hp, 5 + Math.random() * 160); } this.warned = false; const safe = this.townsfolk.filter(p => !p.z).length; if (this.night >= NIGHTS) return this.finish('won');
-    this.night++; const s = this.stock(DAILY); this.store.guns = this.store.guns.map((n, i) => n + s.guns[i]); this.store.ammo = this.store.ammo.map((n, i) => n + s.ammo[i]); this.choose(); this.io.store(); this.io.cast({ t: 'night', on: 0, n: this.night, safe, all: this.townsfolk.length }); this.io.toast(`Sunrise. You held night ${this.night - 1} of ${NIGHTS}. New ammunition is in the stores`);
+    const w = this.w; this.phase = 'day'; w.hunting = false; this.left = 0; for (const q of w.zombies) { q.burn = 9; q.z.hp = Math.min(q.z.hp, 5 + Math.random() * 160); } this.warned = this.soon = false; const safe = this.townsfolk.filter(p => !p.z).length; if (this.night >= NIGHTS) return this.finish('won');
+    this.night++; const s = this.stock(DAILY); this.store.guns = this.store.guns.map((n, i) => n + s.guns[i]); this.store.ammo = this.store.ammo.map((n, i) => n + s.ammo[i]); const c = T_.cure - ARMS, sick = [...w.people()].filter(p => p.z).length; this.store.ammo[c] = Math.max(this.store.ammo[c], sick); /* nobody has to spend a whole day undead for want of a cure */ this.choose(); this.io.store(); this.io.cast({ t: 'night', on: 0, n: this.night, safe, all: this.townsfolk.length }); this.io.toast(`Sunrise. You held night ${this.night - 1} of ${NIGHTS}. New ammunition is in the stores${sick ? ', and a cure for everyone who turned' : ''}`);
   }
-  finish(how) { this.over = how; const all = this.townsfolk; this.io.over({ how, night: this.night, safe: all.filter(p => !p.z).length, total: all.length }); this.clear(); for (const p of this.w.people()) if (p.z || p.inf) this.w.heal(p); this.town.guard = null; }
+  finish(how) { this.over = how; this.phase = 'day'; this.warned = this.soon = false; const all = this.townsfolk; this.io.over({ how, night: this.night, safe: all.filter(p => !p.z).length, total: all.length }); this.clear(); for (const p of this.w.people()) if (p.z || p.inf) this.w.heal(p); this.town.guard = null; }
   verdict() { const ps = [...this.w.players.values()]; if (ps.length && ps.every(p => p.z)) return this.finish('crew'); if (this.townsfolk.every(p => p.z)) this.finish('town'); }
   chart(attack) { // maps for the undead and for the townspeople
     const w = this.w; if (!this.flow) { const T = w.T, solids = T.houses.map(h => ({ ...h, hx: 4.2, hz: 3.4 })); for (const s of T.structs) if (['shop', 'chapel', 'barn', 'silo', 'office'].includes(s.type)) for (const [x, , z, hx, , hz] of STRUCT[s.type].boxes) solids.push({ x: s.x + x * Math.cos(s.yaw) + z * Math.sin(s.yaw), z: s.z - x * Math.sin(s.yaw) + z * Math.cos(s.yaw), yaw: s.yaw, hx, hz }); this.flow = new Flow(w, solids); this.home = new Flow(w, solids); }
@@ -44,7 +44,7 @@ export class Horde {
   }
   arrive(dt) {
     const w = this.w; this.next -= dt; if (!this.left || this.next > 0 || w.zombies.length >= ALIVE) return; this.next = WAVE / this.came * (0.6 + Math.random() * 0.8); const s = pick(this.sides), [dx, dz] = [[0, -1], [1, 0], [0, 1], [-1, 0]][s], f = this.flow, T = w.T;
-    for (let n = 0; n < 14; n++) { const a = (Math.random() - 0.5) * 70, d = 80 - n * 2, x = f.cx + dx * d + dz * a, z = f.cz + dz * d + dx * a; if (w.W.depthAt(x, z) > 0.3 || T.normalAt(x, z).y < 0.72 || [...w.players.values()].some(p => { const t = w.pos(p); return hyp(t.x - x, t.z - z) < 22; }) || w.bodies.some(o => { const t = o.b.translation(); return hyp(t.x - x, t.z - z) < o.r + 1.6; })) continue;
+    for (let n = 0; n < 14; n++) { const a = (Math.random() - 0.5) * 70, d = 80 - n * 2, x = f.cx + dx * d + dz * a, z = f.cz + dz * d + dx * a; if (w.W.depthAt(x, z) > 0.3 || T.normalAt(x, z).y < 0.72 || [...w.players.values()].some(p => { const t = w.pos(p); return hyp(t.x - x, t.z - z) < 22; }) || w.vehicles.some(v => { const t = v.b.translation(); return hyp(t.x - x, t.z - z) < 4.5; }) || w.bodies.some(o => { const t = o.b.translation(); return hyp(t.x - x, t.z - z) < o.r + 1.6; })) continue;
       const r = Math.random(), N = this.night; w.addZombie(N >= 3 && r < 0.04 + N * 0.015 ? 2 : N >= 2 && r < 0.1 + N * 0.07 ? 1 : 0, x, z); this.left--; return; }
   }
 
