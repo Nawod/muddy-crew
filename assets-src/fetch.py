@@ -3,7 +3,7 @@ import json, os, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def get(u): return urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'asset-fetch/1.0'}), timeout=60).read()
-TEX = ['leafy_grass','sparse_grass','brown_mud_rocks_01','brown_mud_dry','rock_face_03','gravelly_sand','corrugated_iron_02','clay_roof_tiles_02','painted_plaster_wall','weathered_brown_planks','brick_4','green_metal_rust']
+TEX = ['leafy_grass','brown_mud_rocks_01','brown_mud_dry','rock_face_03','gravelly_sand','corrugated_iron_02','clay_roof_tiles_02','painted_plaster_wall','weathered_brown_planks','brick_4']
 HDR = ['kloofendal_48d_partly_cloudy_puresky','overcast_soil_puresky']
 MOD = ['fir_tree_01','pine_tree_01','boulder_01','grass_medium_01','fern_02','tree_small_02']
 jobs, info = [], []
