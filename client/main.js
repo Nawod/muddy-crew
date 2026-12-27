@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { unsqueeze } from './wire.js'; import * as THREE from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { MSG } from '../shared/config.js'; import { MACHINES, HOE, LOAD, excavatorFK, loaderFK, BED } from '../shared/machines.js';
 import { Land, uni } from './land.js'; import { machine, houses, rockGeo, rockMat, setDirt, leafMat } from './models.js'; import { Flora } from './flora.js'; import { FX } from './fx.js'; import { Audio } from './audio.js';
@@ -24,8 +24,8 @@ const voice = new Voice(o => send(o), () => { lobby.mic(); if (room) lobby.updat
 const lobby = new Lobby({ connect, send: o => send(o), voice, toast: (m, k) => toast(m, k), chatDone, close() { if (ws) { ws.onclose = null; ws.close(); } } }), C = new Controls(), touch = new Touch(C, look2, a => act(a)), guide = new Guide(), map = new ValleyMap(land); let retry = 0;
 async function connect(p) {
   try { au ||= new Audio(); au.c.resume(); } catch { /* no sound device */ } try { await assets; } catch (err) { console.error(err); return lobby.busy(false, 'Some game files did not load. Refresh the page to try again.'); }
-  let said = false; ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${p}`); ws.binaryType = 'arraybuffer';
-  ws.onmessage = m => { if (typeof m.data !== 'string') return onBin(m.data); const o = JSON.parse(m.data); if (o.t === 'full') { said = true; if (ready) { sessionStorage.mcMsg = o.m; return lobby.leave(); } lobby.busy(false, o.m); } else onMsg(o); };
+  let said = false; ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${p}&z=1`); ws.binaryType = 'arraybuffer';
+  const got = d => { if (typeof d !== 'string') return onBin(d); const o = JSON.parse(d); if (o.t === 'full') { said = true; if (ready) { sessionStorage.mcMsg = o.m; return lobby.leave(); } lobby.busy(false, o.m); } else onMsg(o); }; let un = null; ws.onmessage = m => { if (un) un(m.data); else if (m.data === 'z') un = unsqueeze(got); else got(m.data); };
   ws.onclose = () => { if (!ready) { if (!said) lobby.busy(false, 'Could not reach the server. Check that it is running, then try again.'); return; } ready = false; toast('Connection lost. Trying to get you back in.', 'bad', 1e6); const again = async () => { try { await fetch('/api/info'); sessionStorage.mcRe = room.code; location.reload(); } catch { if (++retry < 60) setTimeout(again, 2000); } }; setTimeout(again, 1200); };
 }
 if (sessionStorage.mcMsg) { $('#load').textContent = sessionStorage.mcMsg; sessionStorage.removeItem('mcMsg'); } if (sessionStorage.mcRe) { const c = sessionStorage.mcRe; sessionStorage.removeItem('mcRe'); lobby.enter({ act: 'join', room: c }); }
